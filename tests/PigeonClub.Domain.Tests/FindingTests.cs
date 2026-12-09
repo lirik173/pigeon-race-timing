@@ -109,6 +109,16 @@ public class FindingTests
         var report = Compute(Race(), [Arr("L1", 1, At("07:00:00"), "A"), Arr("L1", 4, At("07:10:00"), "A")]);
         var f = Assert.Single(Findings(report, FindingCode.SeqGap));
         Assert.Equal([2L, 3L], f.Seqs);
+        Assert.Equal(Severity.Info, f.Severity); // SPEC §5: a gap is a hint, never evidence of cheating
+    }
+
+    [Fact]
+    public void Finding_SEQ_GAP_count_is_exact_for_extreme_seqs()
+    {
+        var report = Compute(Race(), [Arr("L1", long.MinValue, At("07:00:00"), "A"), Arr("L1", long.MaxValue, At("07:10:00"), "A")]);
+        var f = Assert.Single(Findings(report, FindingCode.SeqGap));
+        Assert.Contains("18446744073709551614 missing seq", f.Message);
+        Assert.Equal(50, f.Seqs.Count);
     }
 
     [Fact]

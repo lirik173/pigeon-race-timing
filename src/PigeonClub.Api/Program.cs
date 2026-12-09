@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Npgsql;
 using PigeonClub.Api;
-using PigeonClub.Domain;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +27,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 var app = builder.Build();
+
+app.UseStoreUnavailableAs503();
 
 // GET / → wwwroot/index.html: the audit page (SPEC §5). Static, dependency-free; it only calls the JSON endpoints below.
 app.UseDefaultFiles();
@@ -59,66 +60,28 @@ app.MapPost("/events", async (HttpRequest request, IEventStore store, Cancellati
     return Results.Ok(new { status = outcome == AppendOutcome.Accepted ? "accepted" : "duplicate" });
 });
 
-app.MapGet("/races", async (IEventStore store, ReportService reports, int? limit, CancellationToken ct) =>
+app.MapGet("/races", async (ReportService reports, int? limit, CancellationToken ct) =>
+    Results.Ok(await reports.ListSummariesAsync(RaceListLimit.Clamp(limit), ct)));
+
+// /races/{race_id}/results and /races/{race_id}/audit; a catch-all because a race id may contain '/' (RacePath).
+app.MapGet("/races/{**path}", async (string? path, ReportService reports, CancellationToken ct) =>
 {
-    var races = await store.ListRacesAsync(Math.Clamp(limit ?? 100, 1, 1000), ct);
-    var list = new List<object>(races.Count);
-    foreach (var race in races)
+    if (!RacePath.TryParse(path, out var raceId, out var view))
     {
-        var report = await reports.ComputeAsync(race, ct);
-        list.Add(new
-        {
-            race_id = race.RaceId,
-            release_at = race.ReleaseAt,
-            entries = race.Entries.Count,
-            finished = report.Results.Count,
-        });
+        return Results.NotFound();
     }
 
-    return Results.Ok(list);
-});
-
-app.MapGet("/races/{raceId}/results", async (string raceId, ReportService reports, CancellationToken ct) =>
-{
     var report = await reports.GetReportAsync(raceId, ct);
-    return report is null
-        ? Results.NotFound(new { status = "unknown_race", race_id = raceId })
-        : Results.Ok(report.Results.Select(ResultDto.From).ToList());
-});
+    if (report is null)
+    {
+        return Results.NotFound(new { status = "unknown_race", race_id = raceId });
+    }
 
-app.MapGet("/races/{raceId}/audit", async (string raceId, ReportService reports, CancellationToken ct) =>
-{
-    var report = await reports.GetReportAsync(raceId, ct);
-    return report is null
-        ? Results.NotFound(new { status = "unknown_race", race_id = raceId })
-        : Results.Ok(report);
+    // The audit serialises the Domain report as is: it is the audit contract by design (SPEC §5), so renaming a
+    // property of RaceReport changes the API.
+    return view == RaceView.Results ? Results.Ok(report.Results.Select(ResultDto.From).ToList()) : Results.Ok(report);
 });
 
 app.Run();
-
-/// <summary>Exact result shape from docs/TASK.md: <c>{"ring": "...", "speed_m_per_min": 1234.56}</c>.</summary>
-internal sealed record ResultDto(
-    [property: JsonPropertyName("ring")] string Ring,
-    [property: JsonPropertyName("speed_m_per_min")] decimal SpeedMPerMin)
-{
-    // Strip trailing zeros (1234.50 → 1234.5) so the number prints the way most JSON producers print it.
-    public static ResultDto From(RaceResult r) => new(r.Ring, r.SpeedMPerMin / 1.0000000000000000000000000000m);
-}
-
-/// <summary>Creates the schema (retrying until the DB is reachable) before the server starts listening.</summary>
-internal sealed class StoreInitializer(IEventStore store) : IHostedLifecycleService
-{
-    public Task StartingAsync(CancellationToken cancellationToken) => store.InitializeAsync(cancellationToken);
-
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
 
 public partial class Program;

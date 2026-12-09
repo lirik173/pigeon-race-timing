@@ -94,7 +94,7 @@ public class ProtocolTests : IDisposable
     [InlineData("{\"type\":\"clock_check\",\"timer_id\":\"L1\",\"seq\":3,\"clock\":\"2026-06-01T07:00:00Z\"}")]
     [InlineData("{\"type\":\"ring_replaced\",\"old_ring\":\"A\"}")]
     [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":{},\"distances_m\":{}}")]
-    [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[],\"distances_m\":{\"L1\":\"far\"}}")]
+    [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[],\"distances_m\":{\"L1\":1e400}}")]
     public async Task Garbage_is_400_with_reason(string body)
     {
         var response = await _client.PostRaw(body);

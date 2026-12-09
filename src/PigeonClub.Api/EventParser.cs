@@ -21,6 +21,9 @@ public sealed class EventFormatException(string message) : Exception(message);
 /// ids may be strings or numbers, <c>seq</c> may be a numeric string, distances int/float/numeric string,
 /// timestamps any ISO 8601 with Z or an offset (no offset → UTC), fractional seconds allowed.
 /// Unknown extra fields are ignored (and are not part of the canonical form, so they never cause a conflict).
+/// An arrival may lack a race id (the timer records every entry, SPEC §3), and a distance that is null or not a
+/// number only leaves that loft without a distance (SPEC §4.5) instead of losing the whole race.
+/// Text that cannot be stored (NUL, lone UTF-16 surrogates) is a 400, never a 5xx from the database.
 /// </summary>
 public static class EventParser
 {
@@ -34,23 +37,23 @@ public static class EventParser
         var type = RequiredString(root, "type").Trim().ToLowerInvariant();
         return type switch
         {
-            "race" => ParseRace(root),
-            "arrival" => Timer(TimerEvent.Arrival(
+            WireType.Race => ParseRace(root),
+            WireType.Arrival => Timer(TimerEvent.Arrival(
                 RequiredId(root, "timer_id"),
                 RequiredSeq(root),
                 RequiredTime(root, "clock"),
-                RequiredId(root, "race_id"),
+                OptionalId(root, "race_id"),
                 RequiredId(root, "ring"))),
-            "power_on" => Timer(TimerEvent.PowerOn(
+            WireType.PowerOn => Timer(TimerEvent.PowerOn(
                 RequiredId(root, "timer_id"),
                 RequiredSeq(root),
                 RequiredTime(root, "clock"))),
-            "clock_check" => Timer(TimerEvent.ClockCheck(
+            WireType.ClockCheck => Timer(TimerEvent.ClockCheck(
                 RequiredId(root, "timer_id"),
                 RequiredSeq(root),
                 RequiredTime(root, "clock"),
                 RequiredTime(root, "true_time"))),
-            "ring_replaced" => Ring(new RingReplacement(RequiredId(root, "old_ring"), RequiredId(root, "new_ring"))),
+            WireType.RingReplaced => Ring(new RingReplacement(RequiredId(root, "old_ring"), RequiredId(root, "new_ring"))),
             _ => throw new EventFormatException($"unknown event type '{type}'"),
         };
     }
@@ -90,7 +93,11 @@ public static class EventParser
         var distances = new Dictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var prop in distEl.EnumerateObject())
         {
-            distances[prop.Name] = Number(prop.Value, $"distances_m.{prop.Name}");
+            var loftId = PropertyName(prop, "distances_m");
+            if (Distance(prop.Value, $"distances_m.{loftId}") is { } metres)
+            {
+                distances[loftId] = metres;
+            }
         }
 
         var race = new Race(raceId, releaseAt, entries, distances);
@@ -110,8 +117,51 @@ public static class EventParser
             throw new EventFormatException($"missing or non-string field '{name}'");
         }
 
-        return el.GetString()!;
+        return Text(el, name);
     }
+
+    /// <summary>A JSON string that Postgres can store: valid UTF-16 (no lone surrogate) and no NUL character.</summary>
+    private static string Text(JsonElement el, string name)
+    {
+        string text;
+        try
+        {
+            text = el.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            throw new EventFormatException($"field '{name}' is not valid Unicode text");
+        }
+
+        return RejectNul(text, name);
+    }
+
+    private static string PropertyName(JsonProperty prop, string objectName)
+    {
+        string text;
+        try
+        {
+            text = prop.Name;
+        }
+        catch (InvalidOperationException)
+        {
+            throw new EventFormatException($"a key of '{objectName}' is not valid Unicode text");
+        }
+
+        return RejectNul(text, objectName);
+    }
+
+    private static string RejectNul(string text, string name) =>
+        text.Contains('\0', StringComparison.Ordinal)
+            ? throw new EventFormatException($"field '{name}' contains a NUL character")
+            : text;
+
+    /// <summary>An identifier that may be absent: null, missing, empty or blank all mean "none".</summary>
+    private static string? OptionalId(JsonElement obj, string name) =>
+        !obj.TryGetProperty(name, out var el) || el.ValueKind == JsonValueKind.Null
+        || (el.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(Text(el, name)))
+            ? null
+            : RequiredId(obj, name);
 
     /// <summary>An identifier: a non-empty string, or a number taken by its literal text.</summary>
     private static string RequiredId(JsonElement obj, string name)
@@ -123,7 +173,7 @@ public static class EventParser
 
         var value = el.ValueKind switch
         {
-            JsonValueKind.String => el.GetString(),
+            JsonValueKind.String => Text(el, name),
             JsonValueKind.Number => el.GetRawText(),
             _ => null,
         };
@@ -156,7 +206,7 @@ public static class EventParser
             }
         }
         else if (el.ValueKind == JsonValueKind.String
-                 && long.TryParse(el.GetString()!.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s))
+                 && long.TryParse(Text(el, "seq").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s))
         {
             return s;
         }
@@ -179,24 +229,27 @@ public static class EventParser
         throw new EventFormatException($"field '{name}' is not an ISO 8601 timestamp: '{text}'");
     }
 
-    private static decimal Number(JsonElement el, string name)
+    /// <summary>
+    /// A loft distance, or null when the value is not a number (null, text, bool…): that loft then has no distance.
+    /// A JSON number too large for <see cref="decimal"/> stays a 400 (SPEC §3).
+    /// </summary>
+    private static decimal? Distance(JsonElement el, string name)
     {
-        if (el.ValueKind == JsonValueKind.Number && el.TryGetDecimal(out var d))
+        if (el.ValueKind == JsonValueKind.Number)
         {
-            return Normalize(d);
+            return el.TryGetDecimal(out var d)
+                ? DecimalText.TrimTrailingZeros(d)
+                : throw new EventFormatException($"field '{name}' is too large");
         }
 
         if (el.ValueKind == JsonValueKind.String
-            && decimal.TryParse(el.GetString()!.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var s))
+            && decimal.TryParse(Text(el, name).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var s))
         {
-            return Normalize(s);
+            return DecimalText.TrimTrailingZeros(s);
         }
 
-        throw new EventFormatException($"field '{name}' must be a number");
+        return null;
     }
-
-    /// <summary>Strips trailing zeros so 1000 and 1000.0 have one canonical form.</summary>
-    private static decimal Normalize(decimal d) => d / 1.0000000000000000000000000000m;
 
     // ---------- canonical form ----------
 
@@ -218,7 +271,7 @@ public static class EventParser
 
     private static string Canonical(Race race) => Write(w =>
     {
-        w.WriteString("type", "race");
+        w.WriteString("type", WireType.Race);
         w.WriteString("race_id", race.RaceId);
         w.WriteString("release_at", FormatTime(race.ReleaseAt));
         w.WriteStartArray("entries");
@@ -242,12 +295,7 @@ public static class EventParser
 
     private static string Canonical(TimerEvent e) => Write(w =>
     {
-        w.WriteString("type", e.Type switch
-        {
-            TimerEventType.Arrival => "arrival",
-            TimerEventType.PowerOn => "power_on",
-            _ => "clock_check",
-        });
+        w.WriteString("type", WireType.Of(e.Type));
         w.WriteString("timer_id", e.TimerId);
         w.WriteNumber("seq", e.Seq);
         w.WriteString("clock", FormatTime(e.Clock));
@@ -269,7 +317,7 @@ public static class EventParser
 
     private static string Canonical(RingReplacement r) => Write(w =>
     {
-        w.WriteString("type", "ring_replaced");
+        w.WriteString("type", WireType.RingReplaced);
         w.WriteString("old_ring", r.OldRing);
         w.WriteString("new_ring", r.NewRing);
     });

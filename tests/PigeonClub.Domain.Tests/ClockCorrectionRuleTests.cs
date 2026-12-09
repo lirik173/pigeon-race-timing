@@ -121,18 +121,40 @@ public class ClockCorrectionRuleTests
     }
 
     [Fact]
-    public void Rule_4_1_segment0_check_offset_is_applied()
+    public void Rule_4_1_segment0_offset_is_always_zero_even_with_a_deviating_check()
     {
-        // SPEC: segment 0 with a check uses the check (and flags PRE_OUTAGE_DEVIATION, see findings tests).
+        // SPEC §4.1 rev 2: the clock is right until the first outage, so a disagreeing segment-0 check is only a
+        // finding (PRE_OUTAGE_DEVIATION), never applied.
         var events = new[]
         {
             Arr("L1", 1, At("07:00:00"), "A"),
             Chk("L1", 2, At("08:00:00"), At("08:00:10")),
         };
 
-        var finish = EntryOf(Compute(Race(), events), "A").Finish!;
-        Assert.Equal(10m, finish.OffsetSeconds);
-        Assert.Equal(At("07:00:10"), finish.TrueTime);
+        var report = Compute(Race(), events);
+        var finish = EntryOf(report, "A").Finish!;
+        Assert.Equal(0m, finish.OffsetSeconds);
+        Assert.Null(finish.ClockCheckSeq);
+        Assert.Equal(At("07:00:00"), finish.TrueTime);
+        Assert.Equal([("A", 1000m)], Results(report));
+        Assert.Single(Findings(report, FindingCode.PreOutageDeviation));
+    }
+
+    [Fact]
+    public void Rule_4_1_check_of_a_segment_whose_power_on_is_in_flight_is_not_applied_to_pre_outage_arrivals()
+    {
+        // power_on seq 2 has not arrived yet, so the reset-segment check (seq 4) looks like a segment-0 check.
+        // Rev 1 applied it and published a wildly wrong provisional speed for A (red-team P7, code review #12).
+        var reset = Day("2000-01-01T00:00:00Z");
+        var events = new[]
+        {
+            Arr("L1", 1, At("07:00:00"), "A"),
+            Chk("L1", 4, reset.AddMinutes(60), At("08:00:00")),
+        };
+
+        var report = Compute(Race(), events);
+        Assert.Equal([("A", 1000m)], Results(report));
+        Assert.Equal(At("07:00:00"), EntryOf(report, "A").Finish!.TrueTime);
     }
 
     [Fact]

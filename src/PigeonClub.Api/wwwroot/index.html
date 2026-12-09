@@ -250,7 +250,7 @@ function renderDetail(a) {
     h("h2", { class: "mono" }, a.race_id),
     h("div", {}, "Release: ", h("span", { class: "mono" }, fmtTime(a.release_at)), " UTC · ",
       `${a.entries.length} entered · ${a.results.length} finished`,
-      "loft_filter_applied" in a ? ` · home-loft filter (SPEC §4.3): ${a.loft_filter_applied ? "applied" : "not applied"}` : ""));
+      ` · home timer known (SPEC §4.3) for ${a.entries.filter(e => e.home_timer_known).length} of ${a.entries.length} birds`));
 
   document.getElementById("detail").replaceChildren(head, findingsSection, results, dnf, ignored);
 }

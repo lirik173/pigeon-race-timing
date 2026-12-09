@@ -11,6 +11,10 @@ namespace PigeonClub.Api;
 /// </summary>
 public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<PostgresEventStore> logger) : IEventStore
 {
+    // Compose starts the app next to a database that may take a while to accept connections.
+    private const int MaxConnectAttempts = 60;
+    private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromSeconds(2);
+
     private const string Schema = """
         CREATE TABLE IF NOT EXISTS race_events (
             race_id     text        PRIMARY KEY,
@@ -60,10 +64,10 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
                 logger.LogInformation("Database schema ready");
                 return;
             }
-            catch (Exception ex) when (ex is NpgsqlException or System.Net.Sockets.SocketException && attempt < 60)
+            catch (Exception ex) when (ex is NpgsqlException or System.Net.Sockets.SocketException && attempt < MaxConnectAttempts)
             {
                 logger.LogWarning("Database not reachable yet (attempt {Attempt}): {Message}", attempt, ex.Message);
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                await Task.Delay(ConnectRetryDelay, ct);
             }
         }
     }
@@ -105,7 +109,8 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
                     p.AddWithValue("k2", t.Event.Seq);
                     p.AddWithValue("type", t.Event.Type.ToString());
                     p.AddWithValue("race_id", (object?)t.Event.RaceId ?? DBNull.Value);
-                }),
+                }
+            ),
             IncomingRingReplacement x => (
                 "INSERT INTO ring_replacements (old_ring, new_ring, body) VALUES (@k1, @k2, @body) ON CONFLICT DO NOTHING",
                 "SELECT body = @body, body::text FROM ring_replacements WHERE old_ring = @k1 AND new_ring = @k2",
@@ -113,7 +118,8 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
                 {
                     p.AddWithValue("k1", x.Replacement.OldRing);
                     p.AddWithValue("k2", x.Replacement.NewRing);
-                }),
+                }
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(incoming)),
         };
 
@@ -232,8 +238,10 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
         await using var cmd = dataSource.CreateCommand(
             """
             SELECT kind, key, timer_id, seq, race_id FROM event_conflicts
-            WHERE (kind = 'race' AND race_id = @race_id) OR (kind = 'timer' AND timer_id = ANY(@timers))
+            WHERE (kind = @race_kind AND race_id = @race_id) OR (kind = @timer_kind AND timer_id = ANY(@timers))
             """);
+        cmd.Parameters.AddWithValue("race_kind", ConflictKind.Race);
+        cmd.Parameters.AddWithValue("timer_kind", ConflictKind.Timer);
         cmd.Parameters.AddWithValue("race_id", raceId);
         cmd.Parameters.AddWithValue("timers", timerIds.ToArray());
         var list = new List<Conflict>();

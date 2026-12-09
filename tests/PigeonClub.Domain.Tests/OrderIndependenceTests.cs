@@ -18,7 +18,10 @@ public class OrderIndependenceTests
         ],
         distances: new Dictionary<string, decimal>
         {
-            ["L1"] = 61234.5m, ["L2"] = 48000m, ["L3"] = 75500.25m, ["L4"] = 52000m,
+            ["L1"] = 61234.5m,
+            ["L2"] = 48000m,
+            ["L3"] = 75500.25m,
+            ["L4"] = 52000m,
         });
 
     private static List<TimerEvent> RichEvents() =>

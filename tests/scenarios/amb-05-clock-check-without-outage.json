@@ -1,6 +1,6 @@
 {
   "name": "amb-05-clock-check-without-outage",
-  "description": "AMBIGUOUS (contradictory data). No power_on ever, so per the facts the clock is correct, yet a clock_check says it is 30 s behind. Chosen: apply the judge's check to its segment (judge's true_time is authoritative) -> 07:20:30 -> 4830 s -> 6000000/4830 = 1242.236.. -> 1242.24. Alternative: trust the stated fact 'correct before the first outage' and ignore the check -> 4800 s -> 1250.00.",
+  "description": "AMBIGUOUS (contradictory data). No power_on ever, so per the facts the clock is correct, yet a clock_check says it is 30 s behind. Adversary's choice (low confidence): apply the judge's check to its segment (judge's true_time is authoritative) -> 07:20:30 -> 4830 s -> 6000000/4830 = 1242.236.. -> 1242.24. Alternative: trust the stated fact 'correct before the first outage' and ignore the check -> 4800 s -> 1250.00. EXPECTED NOW USES THE ALTERNATIVE (1250.00): the orchestrator overrode the adversary's choice in SPEC 4.1 revision 2, see tests/scenarios/README.md ambiguity 5.",
   "events": [
     {
       "type": "race",
@@ -36,7 +36,7 @@
     "ADV-AMB-05-v2": [
       {
         "ring": "UA-26-2501",
-        "speed_m_per_min": 1242.24
+        "speed_m_per_min": 1250.00
       }
     ]
   }

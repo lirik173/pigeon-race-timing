@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -29,7 +28,7 @@ public class ScenarioCompositionTests
         Check("ring", s => s.Rings);
         Check("race id", s => s.Races);
 
-        // A timer id equal to another file's loft id would switch that race's loft filter (SPEC §4.3) when shared.
+        // A timer id equal to another file's loft id would become that loft's home timer (SPEC §4.3) when shared.
         foreach (var a in ids)
         {
             foreach (var b in ids.Where(b => b.File != a.File))
@@ -79,7 +78,7 @@ public class ScenarioCompositionTests
             foreach (var evt in root.GetProperty("events").EnumerateArray())
             {
                 var response = await client.PostAsync("/events", new StringContent(evt.GetRawText(), Encoding.UTF8, "application/json"));
-                Assert.True((int)response.StatusCode < 500, $"{file}: got {(int)response.StatusCode} for {evt.GetRawText()}");
+                Assert.True(response.IsSuccessStatusCode, $"{file}: got {(int)response.StatusCode} for {evt.GetRawText()}");
             }
         }
 
@@ -98,11 +97,11 @@ public class ScenarioCompositionTests
                     continue;
                 }
 
-                var expected = Normalize(race.Value);
-                var actual = Normalize(JsonDocument.Parse(body).RootElement);
-                if (!expected.SequenceEqual(actual))
+                var expected = ScenarioResults.Parse(race.Value);
+                var actual = ScenarioResults.Parse(JsonDocument.Parse(body).RootElement);
+                if (!ScenarioResults.Match(expected, actual))
                 {
-                    failures.Add($"{file} race {race.Name}:\n  expected {string.Join(", ", expected)}\n  actual   {string.Join(", ", actual)}");
+                    failures.Add($"{file} race {race.Name}:\n  expected {ScenarioResults.Show(expected)}\n  actual   {ScenarioResults.Show(actual)}");
                 }
             }
         }
@@ -172,12 +171,6 @@ public class ScenarioCompositionTests
             })
             .ToList();
     }
-
-    private static List<string> Normalize(JsonElement array) =>
-        array.EnumerateArray()
-            .Select(e => e.GetProperty("ring").GetString() + "="
-                         + e.GetProperty("speed_m_per_min").GetDecimal().ToString("0.00", CultureInfo.InvariantCulture))
-            .ToList();
 
     private static string? FindScenarioDir()
     {

@@ -7,15 +7,31 @@ public sealed record CorrectedEvent(
     TimeSpan? Offset,
     long? ClockCheckSeq)
 {
-    public DateTimeOffset? TrueTime => Offset is { } o ? Event.Clock + o : null;
-    public bool IsKnown => Offset is not null;
+    /// <summary>Null when the offset is unknown, or when clock + offset leaves the date range (SPEC §4.0).</summary>
+    public DateTimeOffset? TrueTime => Offset is { } o ? Shift(Event.Clock, o) : null;
+
+    public bool IsKnown => TrueTime is not null;
+
+    /// <summary>The offset is known but applying it leaves the representable date range (SPEC §4.0).</summary>
+    public bool IsOutOfRange => Offset is not null && TrueTime is null;
+
+    private static DateTimeOffset? Shift(DateTimeOffset clock, TimeSpan offset)
+    {
+        var max = DateTimeOffset.MaxValue.UtcTicks;
+        var min = DateTimeOffset.MinValue.UtcTicks;
+        var fits = offset.Ticks >= 0
+            ? clock.UtcTicks <= max - offset.Ticks && clock.Ticks <= max - offset.Ticks
+            : clock.UtcTicks >= min - offset.Ticks && clock.Ticks >= min - offset.Ticks;
+        return fits ? clock + offset : null;
+    }
 }
 
 /// <summary>
 /// SPEC §4.1. Per timer, ordered by <c>seq</c>:
 /// segment = number of <c>power_on</c> events with seq ≤ the event's seq (a power_on starts its own segment);
-/// offset = true_time − clock of a clock_check in the same segment: the nearest one with seq ≥ the event's seq,
-/// otherwise the last one before it; segment 0 without a check → 0; segment ≥ 1 without a check → unknown.
+/// segment 0 → offset 0 always (the clock is right until the first outage; a disagreeing check there is only a
+/// finding, revision 2); segment ≥ 1 → offset = true_time − clock of a clock_check in the same segment: the nearest
+/// one with seq ≥ the event's seq, otherwise the last one before it; no check → unknown.
 /// </summary>
 public static class ClockCorrection
 {
@@ -44,7 +60,7 @@ public static class ClockCorrection
         for (var i = 0; i < ordered.Count; i++)
         {
             var e = ordered[i];
-            if (e.Type == TimerEventType.ClockCheck && e.TrueTime is { } trueTime)
+            if (e.Type == TimerEventType.ClockCheck && e.CheckOffset is { } checkOffset)
             {
                 if (!checks.TryGetValue(segments[i], out var list))
                 {
@@ -52,7 +68,7 @@ public static class ClockCorrection
                     checks[segments[i]] = list;
                 }
 
-                list.Add((e.Seq, trueTime - e.Clock));
+                list.Add((e.Seq, checkOffset));
             }
         }
 
@@ -64,16 +80,16 @@ public static class ClockCorrection
             TimeSpan? offset = null;
             long? checkSeq = null;
 
-            if (checks.TryGetValue(seg, out var segChecks))
-            {
-                var following = segChecks.FirstOrDefault(c => c.Seq >= e.Seq);
-                var chosen = segChecks.Any(c => c.Seq >= e.Seq) ? following : segChecks[^1];
-                offset = chosen.Offset;
-                checkSeq = chosen.Seq;
-            }
-            else if (seg == 0)
+            if (seg == 0)
             {
                 offset = TimeSpan.Zero;
+            }
+            else if (checks.TryGetValue(seg, out var segChecks))
+            {
+                var idx = segChecks.FindIndex(c => c.Seq >= e.Seq);
+                var chosen = idx >= 0 ? segChecks[idx] : segChecks[^1];
+                offset = chosen.Offset;
+                checkSeq = chosen.Seq;
             }
 
             result.Add(new CorrectedEvent(e, seg, offset, checkSeq));

@@ -34,7 +34,8 @@ public interface IEventStore
     /// <summary>
     /// Full history of every timer that sent an arrival for <paramref name="raceId"/>, plus of the timers in
     /// <paramref name="extraTimerIds"/> (the race's loft ids). Full history is needed because power_on and
-    /// clock_check carry no race id.
+    /// clock_check carry no race id; the loft-named timers are needed even without arrivals for this race, because
+    /// their existence decides each entry's home timer (SPEC §4.3).
     /// </summary>
     Task<IReadOnlyList<TimerEvent>> GetTimerEventsForRaceAsync(string raceId, IReadOnlyCollection<string> extraTimerIds, CancellationToken ct);
 
@@ -48,9 +49,9 @@ internal static class EventKeys
 {
     public static Conflict ConflictFor(IncomingEvent incoming) => incoming switch
     {
-        IncomingTimerEvent t => new Conflict("timer", $"{t.Event.TimerId}#{t.Event.Seq}", t.Event.TimerId, t.Event.Seq),
-        IncomingRace r => new Conflict("race", r.Race.RaceId, RaceId: r.Race.RaceId),
-        IncomingRingReplacement x => new Conflict("ring_replaced", $"{x.Replacement.OldRing}->{x.Replacement.NewRing}"),
+        IncomingTimerEvent t => new Conflict(ConflictKind.Timer, $"{t.Event.TimerId}#{t.Event.Seq}", t.Event.TimerId, t.Event.Seq),
+        IncomingRace r => new Conflict(ConflictKind.Race, r.Race.RaceId, RaceId: r.Race.RaceId),
+        IncomingRingReplacement x => new Conflict(ConflictKind.RingReplaced, $"{x.Replacement.OldRing}->{x.Replacement.NewRing}"),
         _ => throw new ArgumentOutOfRangeException(nameof(incoming)),
     };
 }
@@ -162,12 +163,12 @@ public sealed class InMemoryEventStore : IEventStore
 
     public Task<IReadOnlyList<Conflict>> GetConflictsAsync(string raceId, IReadOnlyCollection<string> timerIds, CancellationToken ct)
     {
+        var timers = new HashSet<string>(timerIds, StringComparer.Ordinal);
         lock (_lock)
         {
             IReadOnlyList<Conflict> list = _conflicts
                 .Select(c => c.Conflict)
-                .Where(c => (c.Kind == "race" && c.RaceId == raceId)
-                            || (c.Kind == "timer" && c.TimerId is not null && timerIds.Contains(c.TimerId)))
+                .Where(c => c.Concerns(raceId, timers))
                 .ToList();
             return Task.FromResult(list);
         }

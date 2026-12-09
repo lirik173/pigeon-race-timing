@@ -6,8 +6,8 @@ namespace PigeonClub.Api.Tests;
 
 /// <summary>
 /// Runs every black-box scenario in <c>tests/scenarios/*.json</c> (SPEC §6) against the real HTTP pipeline with the
-/// in-memory store: posts the events in file order, then compares each expected race result exactly
-/// (same rings, same order, same speeds). Passes vacuously when the folder is empty or absent.
+/// in-memory store: posts the events in file order (every one must be answered 2xx), then compares each expected race
+/// result exactly (<see cref="ScenarioResults.Match"/>). Passes vacuously when the folder is empty or absent.
 /// </summary>
 public class ScenarioTests
 {
@@ -51,7 +51,7 @@ public class ScenarioTests
         foreach (var evt in root.GetProperty("events").EnumerateArray())
         {
             var response = await client.PostAsync("/events", new StringContent(evt.GetRawText(), Encoding.UTF8, "application/json"));
-            Assert.True((int)response.StatusCode < 500, $"{file}: event #{index} got {(int)response.StatusCode}: {evt.GetRawText()}");
+            Assert.True(response.IsSuccessStatusCode, $"{file}: event #{index} got {(int)response.StatusCode}: {evt.GetRawText()}");
             index++;
         }
 
@@ -66,24 +66,18 @@ public class ScenarioTests
                 continue;
             }
 
-            var expected = Normalize(race.Value);
-            var actual = Normalize(JsonDocument.Parse(body).RootElement);
-            if (!expected.SequenceEqual(actual))
+            var expected = ScenarioResults.Parse(race.Value);
+            var actual = ScenarioResults.Parse(JsonDocument.Parse(body).RootElement);
+            if (!ScenarioResults.Match(expected, actual))
             {
                 var audit = await (await client.GetAsync($"/races/{Uri.EscapeDataString(race.Name)}/audit")).Content.ReadAsStringAsync();
                 failures.Add(
-                    $"race {race.Name}:\n  expected {string.Join(", ", expected)}\n  actual   {string.Join(", ", actual)}\n  audit {audit}");
+                    $"race {race.Name}:\n  expected {ScenarioResults.Show(expected)}\n  actual   {ScenarioResults.Show(actual)}\n  audit {audit}");
             }
         }
 
         Assert.True(failures.Count == 0, $"{file}:\n" + string.Join("\n", failures));
     }
-
-    private static List<string> Normalize(JsonElement array) =>
-        array.EnumerateArray()
-            .Select(e => e.GetProperty("ring").GetString() + "="
-                         + e.GetProperty("speed_m_per_min").GetDecimal().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
-            .ToList();
 
     private static string? FindScenarioDir()
     {

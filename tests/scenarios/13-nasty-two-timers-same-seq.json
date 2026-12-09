@@ -1,0 +1,178 @@
+{
+  "name": "adv-13-nasty-two-timers-same-seq",
+  "description": "Combined; release 05:00. TMR-S: seq3 04:30 true, pre-release. Outage power_on seq7; check seq8 (00:10 = 05:10) => seg1 offset maps 2000-01-01T00:00 to 05:00; seq9 01:40 -> 06:40 -> 1801: 150000*60/6000 = 1500.00. Second outage seq12; check seq20 (00:30 = 07:15) => seg2 maps 00:00 to 06:45; seq13 00:05 -> 06:50 -> 1802: 150000*60/6600 = 1363.6363.. -> 1363.64; seq15 is a 1801 re-entry (07:05). Applying seg1 offset to seq13 would give 05:05 (absurdly fast). TMR-T (overlapping seq 3,7,8,9 with TMR-S): no outage, check seq9 says clock == true. 1803 06:25 -> 5100 s -> 120000*60/5100 = 1411.7647.. -> 1411.76. 1899 un-entered. 1804 wears 1894, replacement reported last: 07:30 -> 9000 s -> 800.00. Checks delivered before arrivals, race in the middle, duplicates.",
+  "events": [
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-S",
+      "seq": 20,
+      "clock": "2000-01-01T00:30:00Z",
+      "true_time": "2026-06-13T07:15:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-T",
+      "seq": 9,
+      "clock": "2026-06-13T07:00:00Z",
+      "true_time": "2026-06-13T07:00:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-S",
+      "seq": 8,
+      "clock": "2000-01-01T00:10:00Z",
+      "true_time": "2026-06-13T05:10:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-S",
+      "seq": 13,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1802",
+      "clock": "2000-01-01T00:05:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-T",
+      "seq": 10,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1894",
+      "clock": "2026-06-13T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-T",
+      "seq": 7,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1899",
+      "clock": "2026-06-13T06:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-S",
+      "seq": 15,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1801",
+      "clock": "2000-01-01T00:20:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-13",
+      "release_at": "2026-06-13T05:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1801",
+          "loft_id": "loft-s"
+        },
+        {
+          "ring": "UA-26-1802",
+          "loft_id": "loft-s"
+        },
+        {
+          "ring": "UA-26-1803",
+          "loft_id": "loft-t"
+        },
+        {
+          "ring": "UA-26-1804",
+          "loft_id": "loft-t"
+        }
+      ],
+      "distances_m": {
+        "loft-s": 150000,
+        "loft-t": 120000
+      }
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-S",
+      "seq": 12,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-S",
+      "seq": 9,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1801",
+      "clock": "2000-01-01T01:40:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-T",
+      "seq": 3,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1803",
+      "clock": "2026-06-13T06:25:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-S",
+      "seq": 7,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-T",
+      "seq": 8,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1803",
+      "clock": "2026-06-13T06:40:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-S",
+      "seq": 3,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1801",
+      "clock": "2026-06-13T04:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-S",
+      "seq": 13,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1802",
+      "clock": "2000-01-01T00:05:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-T",
+      "seq": 3,
+      "race_id": "ADV-13",
+      "ring": "UA-26-1803",
+      "clock": "2026-06-13T06:25:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1804",
+      "new_ring": "UA-26-1894"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-S",
+      "seq": 20,
+      "clock": "2000-01-01T00:30:00Z",
+      "true_time": "2026-06-13T07:15:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-13": [
+      {
+        "ring": "UA-26-1801",
+        "speed_m_per_min": 1500.0
+      },
+      {
+        "ring": "UA-26-1803",
+        "speed_m_per_min": 1411.76
+      },
+      {
+        "ring": "UA-26-1802",
+        "speed_m_per_min": 1363.64
+      },
+      {
+        "ring": "UA-26-1804",
+        "speed_m_per_min": 800.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "name": "adv-05-empty-result",
+  "description": "Race exists, but entered birds only have PRE-release arrivals (05:10, 05:20 < 06:00); the only post-release arrival is an un-entered ring. No entered bird arrived -> results are an empty list [] (not 404, not a list with zero speeds).",
+  "events": [
+    {
+      "type": "arrival",
+      "timer_id": "TMR-I",
+      "seq": 1,
+      "race_id": "ADV-05",
+      "ring": "UA-26-0701",
+      "clock": "2026-06-05T05:10:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-I",
+      "seq": 2,
+      "race_id": "ADV-05",
+      "ring": "UA-26-0702",
+      "clock": "2026-06-05T05:20:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-05",
+      "release_at": "2026-06-05T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0701",
+          "loft_id": "loft-i"
+        },
+        {
+          "ring": "UA-26-0702",
+          "loft_id": "loft-i"
+        }
+      ],
+      "distances_m": {
+        "loft-i": 80000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-I",
+      "seq": 3,
+      "race_id": "ADV-05",
+      "ring": "UA-26-0777",
+      "clock": "2026-06-05T07:00:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-05": []
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "name": "adv-10-ring-chain-and-unreported",
+  "description": "Chains: 1201->1281->1291 (links reported in reverse order, the first link only after the arrivals); arrival 1291 07:15 -> 4500 s -> 90000*60/4500 = 1200.00 as ring 1201. 1282 is entered (it replaced 1202 earlier), arrives 07:30 -> 5400 s -> 1000.00; after the race it gets 1282->1292 and a later 18:00 arrival as 1292 must not override the first arrival. 1203->1283 is reported but 1283->1293 never is: the 07:35 arrival as 1293 cannot be linked -> 1203 omitted. 1204 lost its ring and the replacement (->1394) was never reported: arrival 1394 is unknown -> 1204 omitted.",
+  "events": [
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1281",
+      "new_ring": "UA-26-1291"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1202",
+      "new_ring": "UA-26-1282"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-10",
+      "release_at": "2026-06-10T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1201",
+          "loft_id": "loft-o"
+        },
+        {
+          "ring": "UA-26-1282",
+          "loft_id": "loft-o"
+        },
+        {
+          "ring": "UA-26-1203",
+          "loft_id": "loft-o"
+        },
+        {
+          "ring": "UA-26-1204",
+          "loft_id": "loft-o"
+        }
+      ],
+      "distances_m": {
+        "loft-o": 90000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-O",
+      "seq": 1,
+      "race_id": "ADV-10",
+      "ring": "UA-26-1394",
+      "clock": "2026-06-10T07:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-O",
+      "seq": 2,
+      "race_id": "ADV-10",
+      "ring": "UA-26-1291",
+      "clock": "2026-06-10T07:15:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-O",
+      "seq": 3,
+      "race_id": "ADV-10",
+      "ring": "UA-26-1282",
+      "clock": "2026-06-10T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-O",
+      "seq": 4,
+      "race_id": "ADV-10",
+      "ring": "UA-26-1293",
+      "clock": "2026-06-10T07:35:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-O",
+      "seq": 5,
+      "race_id": "ADV-10",
+      "ring": "UA-26-1292",
+      "clock": "2026-06-10T18:00:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1201",
+      "new_ring": "UA-26-1281"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1282",
+      "new_ring": "UA-26-1292"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1203",
+      "new_ring": "UA-26-1283"
+    }
+  ],
+  "expected": {
+    "ADV-10": [
+      {
+        "ring": "UA-26-1201",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-1282",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

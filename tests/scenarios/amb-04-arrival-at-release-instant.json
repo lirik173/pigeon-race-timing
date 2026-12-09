@@ -1,0 +1,60 @@
+{
+  "name": "amb-04-arrival-at-release-instant",
+  "description": "AMBIGUOUS (arrival exactly at release_at). 2401 has an arrival with clock == release_at (flight time 0, speed undefined) and then 07:20. Chosen: 'after release' is strict, the 06:00:00 entry is ignored -> 100000*60/4800 = 1250.00. Alternatives: treat it as the first arrival (division by zero -> crash / infinite / bird dropped). 2402: 6000 s -> 1000.00.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-AMB-04",
+      "release_at": "2026-07-04T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-2401",
+          "loft_id": "loft-x"
+        },
+        {
+          "ring": "UA-26-2402",
+          "loft_id": "loft-x"
+        }
+      ],
+      "distances_m": {
+        "loft-x": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 1,
+      "race_id": "ADV-AMB-04",
+      "ring": "UA-26-2401",
+      "clock": "2026-07-04T06:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 2,
+      "race_id": "ADV-AMB-04",
+      "ring": "UA-26-2401",
+      "clock": "2026-07-04T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 3,
+      "race_id": "ADV-AMB-04",
+      "ring": "UA-26-2402",
+      "clock": "2026-07-04T07:40:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-AMB-04": [
+      {
+        "ring": "UA-26-2401",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-2402",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

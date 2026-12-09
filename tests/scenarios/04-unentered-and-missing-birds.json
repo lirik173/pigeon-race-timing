@@ -1,0 +1,69 @@
+{
+  "name": "adv-04-unentered-and-missing-birds",
+  "description": "0699 and 0698 are not in entries (fastest bird of the day is un-entered) -> never in results. 0602 (loft-g) and 0603 (loft-h, its timer never sends anything) never arrive -> omitted (results list only birds that arrived). 0601: 100000 m / 5000 s = 1200.00.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-04",
+      "release_at": "2026-06-04T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0601",
+          "loft_id": "loft-g"
+        },
+        {
+          "ring": "UA-26-0602",
+          "loft_id": "loft-g"
+        },
+        {
+          "ring": "UA-26-0603",
+          "loft_id": "loft-h"
+        }
+      ],
+      "distances_m": {
+        "loft-g": 100000,
+        "loft-h": 50000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-G",
+      "seq": 1,
+      "race_id": "ADV-04",
+      "ring": "UA-26-0699",
+      "clock": "2026-06-04T06:50:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-G",
+      "seq": 2,
+      "race_id": "ADV-04",
+      "ring": "UA-26-0601",
+      "clock": "2026-06-04T07:23:20Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-G",
+      "seq": 3,
+      "race_id": "ADV-04",
+      "ring": "UA-26-0698",
+      "clock": "2026-06-04T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-G",
+      "seq": 4,
+      "race_id": "ADV-04",
+      "ring": "UA-26-0699",
+      "clock": "2026-06-04T08:00:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-04": [
+      {
+        "ring": "UA-26-0601",
+        "speed_m_per_min": 1200.0
+      }
+    ]
+  }
+}

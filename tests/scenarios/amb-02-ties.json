@@ -1,0 +1,86 @@
+{
+  "name": "amb-02-ties",
+  "description": "AMBIGUOUS (tie order). Exact tie: 2202 and 2201 both 100000 m / 4800 s = 1250.00; 2202 is first in entries and has the lower seq. Chosen: ring ascending (2201, 2202); alternatives: entries order / arrival seq order (2202 first), or 'any order'. Near-tie: 2209 = 100000.4*60/6000 = 1000.004, 2203 = 100000.1*60/6000 = 1000.001; both display 1000.00. Chosen: sort by EXACT speed (2209 first); sorting by the rounded value with ring tie-break would put 2203 first.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-AMB-02",
+      "release_at": "2026-07-02T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-2202",
+          "loft_id": "loft-x"
+        },
+        {
+          "ring": "UA-26-2201",
+          "loft_id": "loft-x"
+        },
+        {
+          "ring": "UA-26-2203",
+          "loft_id": "loft-y"
+        },
+        {
+          "ring": "UA-26-2209",
+          "loft_id": "loft-z"
+        }
+      ],
+      "distances_m": {
+        "loft-x": 100000,
+        "loft-y": 100000.1,
+        "loft-z": 100000.4
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 1,
+      "race_id": "ADV-AMB-02",
+      "ring": "UA-26-2202",
+      "clock": "2026-07-02T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 2,
+      "race_id": "ADV-AMB-02",
+      "ring": "UA-26-2201",
+      "clock": "2026-07-02T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Y",
+      "seq": 1,
+      "race_id": "ADV-AMB-02",
+      "ring": "UA-26-2203",
+      "clock": "2026-07-02T07:40:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Z",
+      "seq": 1,
+      "race_id": "ADV-AMB-02",
+      "ring": "UA-26-2209",
+      "clock": "2026-07-02T07:40:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-AMB-02": [
+      {
+        "ring": "UA-26-2201",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-2202",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-2209",
+        "speed_m_per_min": 1000.0
+      },
+      {
+        "ring": "UA-26-2203",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

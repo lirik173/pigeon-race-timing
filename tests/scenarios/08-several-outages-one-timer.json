@@ -1,0 +1,109 @@
+{
+  "name": "adv-08-several-outages-one-timer",
+  "description": "One timer, two outages -> three clock segments split by power_on seq (102, 110), NOT by clock value or delivery order. seg0: seq101 06:50 true -> 3000 s -> 60000*60/3000 = 1200.00 (1001). seg1 offset from check 107: 07:20 - 2000-01-01T05:20 => seq104 05:00 -> 07:00 -> 3600 s -> 1000.00 (1002). seg2 offset from check 115: 08:15 - 2000-01-01T00:45 => seq111 00:15 -> 07:45 -> 6300 s -> 3600000/6300 = 571.428.. -> 571.43 (1003); seq120 00:50 -> 08:20 is a 1002 re-entry. Traps: seg2 raw clock < seg1 raw clock; using the latest check for all segments would give 1002 at 12:30.",
+  "events": [
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-M",
+      "seq": 115,
+      "clock": "2000-01-01T00:45:00Z",
+      "true_time": "2026-06-08T08:15:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-M",
+      "seq": 120,
+      "race_id": "ADV-08",
+      "ring": "UA-26-1002",
+      "clock": "2000-01-01T00:50:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-M",
+      "seq": 111,
+      "race_id": "ADV-08",
+      "ring": "UA-26-1003",
+      "clock": "2000-01-01T00:15:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-08",
+      "release_at": "2026-06-08T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1001",
+          "loft_id": "loft-m"
+        },
+        {
+          "ring": "UA-26-1002",
+          "loft_id": "loft-m"
+        },
+        {
+          "ring": "UA-26-1003",
+          "loft_id": "loft-m"
+        }
+      ],
+      "distances_m": {
+        "loft-m": 60000
+      }
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-M",
+      "seq": 110,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-M",
+      "seq": 107,
+      "clock": "2000-01-01T05:20:00Z",
+      "true_time": "2026-06-08T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-M",
+      "seq": 104,
+      "race_id": "ADV-08",
+      "ring": "UA-26-1002",
+      "clock": "2000-01-01T05:00:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-M",
+      "seq": 102,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-M",
+      "seq": 101,
+      "race_id": "ADV-08",
+      "ring": "UA-26-1001",
+      "clock": "2026-06-08T06:50:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-M",
+      "seq": 115,
+      "clock": "2000-01-01T00:45:00Z",
+      "true_time": "2026-06-08T08:15:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-08": [
+      {
+        "ring": "UA-26-1001",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-1002",
+        "speed_m_per_min": 1000.0
+      },
+      {
+        "ring": "UA-26-1003",
+        "speed_m_per_min": 571.43
+      }
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "name": "adv-03-arbitrary-order-prerelease-reentry",
+  "description": "Race event arrives LAST, arrivals shuffled, seq has gaps. Arrivals before release (04:00, 05:59:59) are ignored; only the FIRST arrival after release counts, later re-entries ignored. 0502: first after 06:00 is 07:40 -> 6000 s -> 120000*60/6000 = 1200.00. 0501: first after release 08:00 -> 7200 s -> 1000.00 (its 04:00 pre-release entry would give a negative time; its 08:10 re-entry is later).",
+  "events": [
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 17,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0502",
+      "clock": "2026-06-03T08:05:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 21,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0502",
+      "clock": "2026-06-03T09:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 12,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0502",
+      "clock": "2026-06-03T05:59:59Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 18,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0501",
+      "clock": "2026-06-03T08:10:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 15,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0501",
+      "clock": "2026-06-03T08:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 11,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0501",
+      "clock": "2026-06-03T04:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-F",
+      "seq": 14,
+      "race_id": "ADV-03",
+      "ring": "UA-26-0502",
+      "clock": "2026-06-03T07:40:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-03",
+      "release_at": "2026-06-03T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0501",
+          "loft_id": "loft-f"
+        },
+        {
+          "ring": "UA-26-0502",
+          "loft_id": "loft-f"
+        }
+      ],
+      "distances_m": {
+        "loft-f": 120000
+      }
+    }
+  ],
+  "expected": {
+    "ADV-03": [
+      {
+        "ring": "UA-26-0502",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-0501",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "adv-11-rounding-and-decimal-distance",
+  "description": "Seconds-precision times and a fractional distance. 1301: 100000*60/4321 = 1388.5674... -> 1388.57. 1302: 87654.3*60/4667 = 1126.903364... -> 1126.9. 1303: 100000*60/7207 = 832.5239... -> 832.52. Speed must be m/min (not m/s), computed from distance/time, then rounded to 2 places.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-11",
+      "release_at": "2026-06-11T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1301",
+          "loft_id": "loft-p"
+        },
+        {
+          "ring": "UA-26-1302",
+          "loft_id": "loft-q"
+        },
+        {
+          "ring": "UA-26-1303",
+          "loft_id": "loft-p"
+        }
+      ],
+      "distances_m": {
+        "loft-p": 100000,
+        "loft-q": 87654.3
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-P",
+      "seq": 1,
+      "race_id": "ADV-11",
+      "ring": "UA-26-1301",
+      "clock": "2026-06-11T07:12:01Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q",
+      "seq": 1,
+      "race_id": "ADV-11",
+      "ring": "UA-26-1302",
+      "clock": "2026-06-11T07:17:47Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-P",
+      "seq": 2,
+      "race_id": "ADV-11",
+      "ring": "UA-26-1303",
+      "clock": "2026-06-11T08:00:07Z"
+    }
+  ],
+  "expected": {
+    "ADV-11": [
+      {
+        "ring": "UA-26-1301",
+        "speed_m_per_min": 1388.57
+      },
+      {
+        "ring": "UA-26-1302",
+        "speed_m_per_min": 1126.9
+      },
+      {
+        "ring": "UA-26-1303",
+        "speed_m_per_min": 832.52
+      }
+    ]
+  }
+}

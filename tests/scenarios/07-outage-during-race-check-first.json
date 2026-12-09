@@ -1,0 +1,73 @@
+{
+  "name": "adv-07-outage-during-race-check-first",
+  "description": "Outage mid-race; clock_check delivered FIRST (before power_on and arrivals), race event last. seq1 07:00 is before the outage -> true time, must NOT be shifted by the check offset: 0901 72000 m / 3600 s = 1200.00. Offset (seq>2) = 08:00 - 2000-01-01T01:00; seq3 00:30 -> 07:30 -> 5400 s -> 72000*60/5400 = 800.00. seq5 (0901 at 08:10) is a re-entry.",
+  "events": [
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-K",
+      "seq": 4,
+      "clock": "2000-01-01T01:00:00Z",
+      "true_time": "2026-06-07T08:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-K",
+      "seq": 5,
+      "race_id": "ADV-07",
+      "ring": "UA-26-0901",
+      "clock": "2000-01-01T01:10:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-K",
+      "seq": 3,
+      "race_id": "ADV-07",
+      "ring": "UA-26-0902",
+      "clock": "2000-01-01T00:30:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-K",
+      "seq": 2,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-K",
+      "seq": 1,
+      "race_id": "ADV-07",
+      "ring": "UA-26-0901",
+      "clock": "2026-06-07T07:00:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-07",
+      "release_at": "2026-06-07T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0901",
+          "loft_id": "loft-k"
+        },
+        {
+          "ring": "UA-26-0902",
+          "loft_id": "loft-k"
+        }
+      ],
+      "distances_m": {
+        "loft-k": 72000
+      }
+    }
+  ],
+  "expected": {
+    "ADV-07": [
+      {
+        "ring": "UA-26-0901",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-0902",
+        "speed_m_per_min": 800.0
+      }
+    ]
+  }
+}

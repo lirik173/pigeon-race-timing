@@ -1,0 +1,73 @@
+{
+  "name": "adv-06-outage-before-race",
+  "description": "Power cut before release: power_on seq2 resets clock to 2000-01-01. seq1 (05:00, before the cut) is true time and pre-release -> ignored. clock_check seq5 (delivered last, after arrivals and after power_on) gives offset = 2026-06-06T09:30 - 2000-01-01T04:00, applied to seq 3..5. seq3 01:50 -> 07:20 true -> 4800 s -> 96000*60/4800 = 1200.00. seq4 02:10 -> 07:40 -> 6000 s -> 960.00. Raw clock would put both before release.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-06",
+      "release_at": "2026-06-06T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0801",
+          "loft_id": "loft-j"
+        },
+        {
+          "ring": "UA-26-0802",
+          "loft_id": "loft-j"
+        }
+      ],
+      "distances_m": {
+        "loft-j": 96000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-J",
+      "seq": 1,
+      "race_id": "ADV-06",
+      "ring": "UA-26-0801",
+      "clock": "2026-06-06T05:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-J",
+      "seq": 3,
+      "race_id": "ADV-06",
+      "ring": "UA-26-0801",
+      "clock": "2000-01-01T01:50:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-J",
+      "seq": 4,
+      "race_id": "ADV-06",
+      "ring": "UA-26-0802",
+      "clock": "2000-01-01T02:10:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-J",
+      "seq": 2,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-J",
+      "seq": 5,
+      "clock": "2000-01-01T04:00:00Z",
+      "true_time": "2026-06-06T09:30:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-06": [
+      {
+        "ring": "UA-26-0801",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-0802",
+        "speed_m_per_min": 960.0
+      }
+    ]
+  }
+}

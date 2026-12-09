@@ -1,0 +1,116 @@
+{
+  "name": "adv-14-nasty-segment-attribution",
+  "description": "TMR-V: two back-to-back outages, both segments start at clock 2000-01-01T00:00. Check seq4 belongs to seg1 (between power_on 2 and 5) and is delivered LAST; check seq6 belongs to seg2 and is delivered FIRST. seg1: 00:20 = 07:50 => seq3 00:10 -> 07:40 -> 1902: 100000*60/6000 = 1000.00 (using seg2's offset would give 08:10 -> 714.29). seg2: 00:30 = 08:30 => seq7 1902 re-entry 08:35; seq8 1991 07:00 -> 15:00 is the bird entered as 1901 after its post-race ring replacement - its first arrival is still seq1 07:20 true -> 100000*60/4800 = 1250.00. TMR-W: 1903 06:41:40 -> 2500 s -> 50000*60/2500 = 1200.00.",
+  "events": [
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-V",
+      "seq": 6,
+      "clock": "2000-01-01T00:30:00Z",
+      "true_time": "2026-06-14T08:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-V",
+      "seq": 8,
+      "race_id": "ADV-14",
+      "ring": "UA-26-1991",
+      "clock": "2000-01-01T07:00:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1901",
+      "new_ring": "UA-26-1991"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-V",
+      "seq": 7,
+      "race_id": "ADV-14",
+      "ring": "UA-26-1902",
+      "clock": "2000-01-01T00:35:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-W",
+      "seq": 1,
+      "race_id": "ADV-14",
+      "ring": "UA-26-1903",
+      "clock": "2026-06-14T06:41:40Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-V",
+      "seq": 5,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-V",
+      "seq": 3,
+      "race_id": "ADV-14",
+      "ring": "UA-26-1902",
+      "clock": "2000-01-01T00:10:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-14",
+      "release_at": "2026-06-14T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1901",
+          "loft_id": "loft-v"
+        },
+        {
+          "ring": "UA-26-1902",
+          "loft_id": "loft-v"
+        },
+        {
+          "ring": "UA-26-1903",
+          "loft_id": "loft-w"
+        }
+      ],
+      "distances_m": {
+        "loft-v": 100000,
+        "loft-w": 50000
+      }
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-V",
+      "seq": 2,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-V",
+      "seq": 1,
+      "race_id": "ADV-14",
+      "ring": "UA-26-1901",
+      "clock": "2026-06-14T07:20:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-V",
+      "seq": 4,
+      "clock": "2000-01-01T00:20:00Z",
+      "true_time": "2026-06-14T07:50:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-14": [
+      {
+        "ring": "UA-26-1901",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-1903",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-1902",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "adv-01-baseline",
+  "description": "Sanity: no faults. Timer ids (TMR-A/TMR-B) deliberately differ from loft ids; distance comes from the entry's loft_id. 0101: 100000 m / 80 min (4800 s) = 1250.00. 0102: 100000 / 90 min = 1111.111.. -> 1111.11. 0201: 130000 / 130 min = 1000.00.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-01",
+      "release_at": "2026-06-01T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0101",
+          "loft_id": "loft-a"
+        },
+        {
+          "ring": "UA-26-0102",
+          "loft_id": "loft-a"
+        },
+        {
+          "ring": "UA-26-0201",
+          "loft_id": "loft-b"
+        }
+      ],
+      "distances_m": {
+        "loft-a": 100000,
+        "loft-b": 130000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-A",
+      "seq": 1,
+      "race_id": "ADV-01",
+      "ring": "UA-26-0101",
+      "clock": "2026-06-01T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-A",
+      "seq": 2,
+      "race_id": "ADV-01",
+      "ring": "UA-26-0102",
+      "clock": "2026-06-01T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-B",
+      "seq": 1,
+      "race_id": "ADV-01",
+      "ring": "UA-26-0201",
+      "clock": "2026-06-01T08:10:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-01": [
+      {
+        "ring": "UA-26-0101",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-0102",
+        "speed_m_per_min": 1111.11
+      },
+      {
+        "ring": "UA-26-0201",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

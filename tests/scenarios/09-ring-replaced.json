@@ -1,0 +1,96 @@
+{
+  "name": "adv-09-ring-replaced",
+  "description": "Bird entered as 1101 lost its ring before the race (1101->1191 reported before the race event); arrival carries 1191; result must use the ENTRY ring 1101: 100000/4800 s*60 = 1250.00. Bird entered as 1102 wears 1192; replacement reported AFTER the race and the arrivals (and twice): 07:40 -> 6000 s -> 1000.00, ring 1102. Bird entered with its NEW ring 1193 (1103->1193): 08:00 -> 7200 s -> 833.333.. -> 833.33, ring 1193; its pre-release 05:00 arrival under the old ring is ignored.",
+  "events": [
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1101",
+      "new_ring": "UA-26-1191"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1103",
+      "new_ring": "UA-26-1193"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-09",
+      "release_at": "2026-06-09T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1101",
+          "loft_id": "loft-n"
+        },
+        {
+          "ring": "UA-26-1102",
+          "loft_id": "loft-n"
+        },
+        {
+          "ring": "UA-26-1193",
+          "loft_id": "loft-n"
+        }
+      ],
+      "distances_m": {
+        "loft-n": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-N",
+      "seq": 1,
+      "race_id": "ADV-09",
+      "ring": "UA-26-1103",
+      "clock": "2026-06-09T05:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-N",
+      "seq": 2,
+      "race_id": "ADV-09",
+      "ring": "UA-26-1191",
+      "clock": "2026-06-09T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-N",
+      "seq": 3,
+      "race_id": "ADV-09",
+      "ring": "UA-26-1192",
+      "clock": "2026-06-09T07:40:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-N",
+      "seq": 4,
+      "race_id": "ADV-09",
+      "ring": "UA-26-1193",
+      "clock": "2026-06-09T08:00:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1102",
+      "new_ring": "UA-26-1192"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1102",
+      "new_ring": "UA-26-1192"
+    }
+  ],
+  "expected": {
+    "ADV-09": [
+      {
+        "ring": "UA-26-1101",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-26-1102",
+        "speed_m_per_min": 1000.0
+      },
+      {
+        "ring": "UA-26-1193",
+        "speed_m_per_min": 833.33
+      }
+    ]
+  }
+}

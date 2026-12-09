@@ -1,0 +1,43 @@
+{
+  "name": "amb-05-clock-check-without-outage",
+  "description": "AMBIGUOUS (contradictory data). No power_on ever, so per the facts the clock is correct, yet a clock_check says it is 30 s behind. Chosen: apply the judge's check to its segment (judge's true_time is authoritative) -> 07:20:30 -> 4830 s -> 6000000/4830 = 1242.236.. -> 1242.24. Alternative: trust the stated fact 'correct before the first outage' and ignore the check -> 4800 s -> 1250.00.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-AMB-05",
+      "release_at": "2026-07-05T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-2501",
+          "loft_id": "loft-x"
+        }
+      ],
+      "distances_m": {
+        "loft-x": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 1,
+      "race_id": "ADV-AMB-05",
+      "ring": "UA-26-2501",
+      "clock": "2026-07-05T07:20:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-X",
+      "seq": 2,
+      "clock": "2026-07-05T08:00:00Z",
+      "true_time": "2026-07-05T08:00:30Z"
+    }
+  ],
+  "expected": {
+    "ADV-AMB-05": [
+      {
+        "ring": "UA-26-2501",
+        "speed_m_per_min": 1242.24
+      }
+    ]
+  }
+}

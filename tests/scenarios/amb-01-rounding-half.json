@@ -1,0 +1,70 @@
+{
+  "name": "amb-01-rounding-half",
+  "description": "AMBIGUOUS (rounding of exact halves). All fly 4800 s, so speed = d*60/4800 = d/80, an exact x.xx5 each. Chosen: exact arithmetic + ROUND_HALF_UP. 2102: 100014/80 = 1250.175 -> half-up 1250.18, half-even 1250.18, but binary-float round() gives 1250.17 (stored as 1250.17499..). 2103: 100010/80 = 1250.125 -> half-up 1250.13, half-even 1250.12, float round 1250.12. 2101: 100002/80 = 1250.025 -> half-up 1250.03, half-even 1250.02, float round 1250.03 (stored as 1250.02500..01).",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-AMB-01",
+      "release_at": "2026-07-01T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-2101",
+          "loft_id": "loft-x"
+        },
+        {
+          "ring": "UA-26-2102",
+          "loft_id": "loft-y"
+        },
+        {
+          "ring": "UA-26-2103",
+          "loft_id": "loft-z"
+        }
+      ],
+      "distances_m": {
+        "loft-x": 100002,
+        "loft-y": 100014,
+        "loft-z": 100010
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-X",
+      "seq": 1,
+      "race_id": "ADV-AMB-01",
+      "ring": "UA-26-2101",
+      "clock": "2026-07-01T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Y",
+      "seq": 1,
+      "race_id": "ADV-AMB-01",
+      "ring": "UA-26-2102",
+      "clock": "2026-07-01T07:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Z",
+      "seq": 1,
+      "race_id": "ADV-AMB-01",
+      "ring": "UA-26-2103",
+      "clock": "2026-07-01T07:20:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-AMB-01": [
+      {
+        "ring": "UA-26-2102",
+        "speed_m_per_min": 1250.18
+      },
+      {
+        "ring": "UA-26-2103",
+        "speed_m_per_min": 1250.13
+      },
+      {
+        "ring": "UA-26-2101",
+        "speed_m_per_min": 1250.03
+      }
+    ]
+  }
+}

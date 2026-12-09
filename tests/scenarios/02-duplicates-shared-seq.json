@@ -1,0 +1,139 @@
+{
+  "name": "adv-02-duplicates-shared-seq",
+  "description": "Retries: race sent 3x, TMR-C seq1 3x, TMR-D seq1/seq2 2x. Both timers use seq 1 and 2, so dedup must key on (timer_id, seq), not seq alone (task: the PAIR is unique). A bird must appear once. 0301: 90000 m / 75 min (4500 s) = 1200.00. 0302: 90000 / 90 min = 1000.00. Later seq2 entries are re-entries and do not count.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "ADV-02",
+      "release_at": "2026-06-02T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0301",
+          "loft_id": "loft-c"
+        },
+        {
+          "ring": "UA-26-0302",
+          "loft_id": "loft-d"
+        }
+      ],
+      "distances_m": {
+        "loft-c": 90000,
+        "loft-d": 90000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-C",
+      "seq": 1,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0301",
+      "clock": "2026-06-02T07:15:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-02",
+      "release_at": "2026-06-02T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0301",
+          "loft_id": "loft-c"
+        },
+        {
+          "ring": "UA-26-0302",
+          "loft_id": "loft-d"
+        }
+      ],
+      "distances_m": {
+        "loft-c": 90000,
+        "loft-d": 90000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-D",
+      "seq": 1,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0302",
+      "clock": "2026-06-02T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-C",
+      "seq": 1,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0301",
+      "clock": "2026-06-02T07:15:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-D",
+      "seq": 2,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0302",
+      "clock": "2026-06-02T07:45:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-D",
+      "seq": 1,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0302",
+      "clock": "2026-06-02T07:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-C",
+      "seq": 2,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0301",
+      "clock": "2026-06-02T07:50:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-02",
+      "release_at": "2026-06-02T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-0301",
+          "loft_id": "loft-c"
+        },
+        {
+          "ring": "UA-26-0302",
+          "loft_id": "loft-d"
+        }
+      ],
+      "distances_m": {
+        "loft-c": 90000,
+        "loft-d": 90000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-C",
+      "seq": 1,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0301",
+      "clock": "2026-06-02T07:15:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-D",
+      "seq": 2,
+      "race_id": "ADV-02",
+      "ring": "UA-26-0302",
+      "clock": "2026-06-02T07:45:00Z"
+    }
+  ],
+  "expected": {
+    "ADV-02": [
+      {
+        "ring": "UA-26-0301",
+        "speed_m_per_min": 1200.0
+      },
+      {
+        "ring": "UA-26-0302",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "name": "adv-12-nasty-outages-chain-dupes",
+  "description": "Combined. TMR-Q2: outage BEFORE release (power_on seq1); check seq5 (03:00 = 2026-06-12T08:20) => clock 2000-01-01T00:00 maps to 2026-06-12T05:20. seq2 00:20 -> 05:40 (pre-release, ignored), seq3 un-entered 1799, seq4 01:50 -> 07:10 = first post-release arrival of the bird entered as 1701 (chain 1701->1781->1791, both links reported late/out of order): 108000*60/4200 = 1542.857.. -> 1542.86. TMR-R (same seq numbers as TMR-Q2): seq1 07:15 true (pre-outage) -> 1702: 81000*60/4500 = 1080.00; outage seq2; offset 08:00-01:00 => seq3 00:40 -> 07:40 -> 1703: 81000*60/6000 = 810.00; seq5 is a 1702 re-entry at 07:50. 1704 never arrives. Duplicates of race, checks, arrivals.",
+  "events": [
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q2",
+      "seq": 6,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1791",
+      "clock": "2000-01-01T02:10:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-R",
+      "seq": 3,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1703",
+      "clock": "2000-01-01T00:40:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1781",
+      "new_ring": "UA-26-1791"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q2",
+      "seq": 2,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1791",
+      "clock": "2000-01-01T00:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-R",
+      "seq": 5,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1702",
+      "clock": "2000-01-01T00:50:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q2",
+      "seq": 4,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1791",
+      "clock": "2000-01-01T01:50:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-R",
+      "seq": 4,
+      "clock": "2000-01-01T01:00:00Z",
+      "true_time": "2026-06-12T08:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q2",
+      "seq": 4,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1791",
+      "clock": "2000-01-01T01:50:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-Q2",
+      "seq": 3,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1799",
+      "clock": "2000-01-01T01:30:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-R",
+      "seq": 1,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1702",
+      "clock": "2026-06-12T07:15:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-Q2",
+      "seq": 5,
+      "clock": "2000-01-01T03:00:00Z",
+      "true_time": "2026-06-12T08:20:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-R",
+      "seq": 2,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "TMR-Q2",
+      "seq": 1,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "TMR-R",
+      "seq": 3,
+      "race_id": "ADV-12",
+      "ring": "UA-26-1703",
+      "clock": "2000-01-01T00:40:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-26-1701",
+      "new_ring": "UA-26-1781"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-12",
+      "release_at": "2026-06-12T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1701",
+          "loft_id": "loft-q"
+        },
+        {
+          "ring": "UA-26-1702",
+          "loft_id": "loft-r"
+        },
+        {
+          "ring": "UA-26-1703",
+          "loft_id": "loft-r"
+        },
+        {
+          "ring": "UA-26-1704",
+          "loft_id": "loft-q"
+        }
+      ],
+      "distances_m": {
+        "loft-q": 108000,
+        "loft-r": 81000
+      }
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "TMR-Q2",
+      "seq": 5,
+      "clock": "2000-01-01T03:00:00Z",
+      "true_time": "2026-06-12T08:20:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "ADV-12",
+      "release_at": "2026-06-12T06:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-26-1701",
+          "loft_id": "loft-q"
+        },
+        {
+          "ring": "UA-26-1702",
+          "loft_id": "loft-r"
+        },
+        {
+          "ring": "UA-26-1703",
+          "loft_id": "loft-r"
+        },
+        {
+          "ring": "UA-26-1704",
+          "loft_id": "loft-q"
+        }
+      ],
+      "distances_m": {
+        "loft-q": 108000,
+        "loft-r": 81000
+      }
+    }
+  ],
+  "expected": {
+    "ADV-12": [
+      {
+        "ring": "UA-26-1701",
+        "speed_m_per_min": 1542.86
+      },
+      {
+        "ring": "UA-26-1702",
+        "speed_m_per_min": 1080.0
+      },
+      {
+        "ring": "UA-26-1703",
+        "speed_m_per_min": 810.0
+      }
+    ]
+  }
+}

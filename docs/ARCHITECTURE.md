@@ -212,3 +212,7 @@ sequenceDiagram
     `ScenarioResultsTests`
     (`Unrounded_speed_never_matches`, `Equal_json_numbers_match_regardless_of_trailing_zeros`,
     `Different_order_or_missing_bird_does_not_match`).
+15. A stored event is always readable; ingestion rules can tighten without breaking existing data (SPEC §4.0).
+    `EventParser.ParseIncoming` applies the ingestion-only limits (the id byte limit); `EventParser.DecodeStored`,
+    which the PostgreSQL store uses to read rows back, shares the field decoding but not those limits.
+    `EventParserTests.Rule_4_0_a_600_byte_id_is_rejected_at_ingestion_and_returned_when_decoding_a_stored_body`.

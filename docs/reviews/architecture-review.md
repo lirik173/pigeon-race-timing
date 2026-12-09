@@ -1,5 +1,7 @@
 # Architecture and code-quality review (brief 07, read-only)
 
+Status: written against the code before the fix rounds; what was fixed is listed in `docs/AI_WORKFLOW.md`.
+
 **Scope.** I read `AGENTS.md`, `docs/SPEC.md` and all production code in `src/PigeonClub.Domain`, `src/PigeonClub.Api` and `src/PigeonClub.Simulator`. I also checked which production APIs the tests use, so the plan below does not break a test. Nothing in the repo was changed.
 
 **UI wiring has not landed.** At my last read there was no `src/PigeonClub.Api/wwwroot`, and `Program.cs` (133 lines) had no static-file wiring. It still has the JSON `MapGet("/")` at line 32. This clashes with the incoming UI; see item 5.

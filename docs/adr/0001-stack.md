@@ -29,6 +29,6 @@ NOTHING` for idempotency is simpler to write directly.
 
 - `decimal` in .NET gives exact decimal arithmetic for speed (ADR 0003, SPEC §4.5).
 - A host without SDK 10 builds nothing itself; everything goes through Docker.
-- arm64 support relies on multi-architecture images. `.github/workflows/ci.yml` builds both images for
-  `linux/amd64` and `linux/arm64`, but that workflow has never been executed, and the stack has not been run on an
-  arm64 machine (README, "What is missing").
+- arm64 support relies on multi-architecture images. CI ([run 48342422829](https://github.com/lirik173/pigeon-race-timing/actions/runs/48342422829))
+  passed on commit 2680bb7: build with warnings as errors, tests, both images built for linux/amd64 and linux/arm64,
+  and `scripts/e2e.sh`. The stack has not been run on a physical arm64 machine (README, "What is missing").

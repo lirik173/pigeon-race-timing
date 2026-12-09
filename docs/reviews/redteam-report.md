@@ -1,5 +1,7 @@
 # Red-team report (black-box over HTTP)
 
+Status: written against the code before the fix rounds; what was fixed is listed in `docs/AI_WORKFLOW.md`.
+
 Role: `redteam` (brief 05). Inputs read: `docs/TASK.md` and the brief only (no SPEC, no source).
 Target: http://localhost:8080, stack already running (simulator posting `live2026*` events in parallel).
 All test ids are prefixed `RT-`. Scripts were kept outside the repo (session scratchpad `redteam/`:

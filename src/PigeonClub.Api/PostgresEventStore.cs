@@ -6,7 +6,8 @@ namespace PigeonClub.Api;
 
 /// <summary>
 /// Postgres event log. Plain SQL, schema created idempotently at startup. Every row keeps the canonical
-/// event JSON (<c>body</c>); domain objects are re-parsed from it with the same <see cref="EventParser"/>.
+/// event JSON (<c>body</c>); domain objects are decoded from it with <see cref="EventParser.DecodeStored"/>, which
+/// skips ingestion-only limits so that a stored event stays readable when those limits tighten (SPEC §4.0).
 /// Idempotency relies on primary keys + <c>ON CONFLICT DO NOTHING</c>, never on check-then-insert.
 /// </summary>
 public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<PostgresEventStore> logger) : IEventStore
@@ -178,7 +179,7 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
         await using var cmd = dataSource.CreateCommand("SELECT body::text FROM race_events WHERE race_id = @id");
         cmd.Parameters.AddWithValue("id", raceId);
         var body = await cmd.ExecuteScalarAsync(ct) as string;
-        return body is null ? null : ((IncomingRace)EventParser.Parse(body)).Race;
+        return body is null ? null : ((IncomingRace)EventParser.DecodeStored(body)).Race;
     }
 
     public async Task<IReadOnlyList<Race>> ListRacesAsync(int limit, CancellationToken ct)
@@ -190,7 +191,7 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            list.Add(((IncomingRace)EventParser.Parse(reader.GetString(0))).Race);
+            list.Add(((IncomingRace)EventParser.DecodeStored(reader.GetString(0))).Race);
         }
 
         return list;
@@ -210,7 +211,7 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            list.Add(((IncomingTimerEvent)EventParser.Parse(reader.GetString(0))).Event);
+            list.Add(((IncomingTimerEvent)EventParser.DecodeStored(reader.GetString(0))).Event);
         }
 
         return list;

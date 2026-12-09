@@ -1,5 +1,7 @@
 ## Reviewer report: brief 04, adversarial code review (read-only)
 
+Status: written against the code before the fix rounds; what was fixed is listed in `docs/AI_WORKFLOW.md`.
+
 **How I tested:** I copied `src/` and `tests/` to a temp copy outside the repository. I ran the API from that copy in an `sdk:10.0` container against my own `postgres:17-alpine` on a private network (port 18081) and probed it with curl. Both containers have been removed. Nothing in the repo was touched, I ran no git commands, and I did not use the live stack on :8080.
 
 **Bottom line:** I found no input where `GET /races/{id}/results` contradicts SPEC §4 for well-formed events. I did find several inputs that turn results into HTTP 500 or 404, and one of them breaks a race permanently. All findings below are verified unless marked otherwise.

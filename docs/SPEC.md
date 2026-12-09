@@ -112,6 +112,8 @@ plus separator — stays far below PostgreSQL's 2704-byte index row limit.)
  `Compute` never throws for any input the store can hold: arithmetic that leaves the range of
 `DateTimeOffset`/`decimal` makes that arrival's time unknown or that loft's distance missing, with a finding
 (`VALUE_OUT_OF_RANGE`). One absurd event must not turn a race into a permanent 5xx.
+A stored event is always readable: ingestion-only limits (such as `MaxIdBytes`) are not re-applied when a stored
+event is read back, so ingestion rules can tighten without breaking existing data.
 
 **4.6 HTTP.** Unknown race → `404`. Known race, nobody finished → `200 []`.
 
@@ -133,9 +135,12 @@ plus separator — stays far below PostgreSQL's 2704-byte index row limit.)
     events may still be in flight, never evidence of cheating;
   - `CONFLICTING_DUPLICATE` — same `(timer_id, seq)` re-sent with a different payload;
   - `IMPLAUSIBLE_SPEED` — speed above 2500 m/min;
-  - `UNKNOWN_RING_AT_LOFT` — hint: an un-entered ring arrived after release at a loft whose entered bird never arrived (possible unreported ring replacement).
+  - `UNKNOWN_RING_AT_LOFT` — hint: an un-entered ring arrived after release at a loft whose entered bird never arrived (possible unreported ring replacement);
+  - `VALUE_OUT_OF_RANGE` — severity `warning`: a corrected time or a speed left the range of `DateTimeOffset`/`decimal`, so that arrival's time is unknown or that loft has no distance (§4.0);
+  - `AMBIGUOUS_RING` — severity `warning`: an arrival's ring links to several entries, so the arrival is ignored (§4.2);
+  - `MISSING_DISTANCE` — severity `warning`: a loft has no positive distance, so its birds are omitted (§4.5).
 
-Other endpoints: `GET /health`, `GET /races` (id, release_at, entries count, finished count), `GET /` (UI, later stage).
+Other endpoints: `GET /health`, `GET /races` (id, release_at, entries count, finished count), `GET /` (the audit page).
 
 Explicit non-goals: bird reliability stats, weather, auth, multi-club, materialised projections.
 
@@ -150,7 +155,9 @@ Explicit non-goals: bird reliability stats, weather, auth, multi-club, materiali
 }
 ```
 
-`events` are listed in send order (may already be shuffled/duplicated). Race ids must be unique across files.
+`events` are listed in send order (may already be shuffled/duplicated). Race ids, timer ids and rings must be unique
+across files, and no timer id may equal another file's loft id, so that all files can be sent into one database
+(enforced by `ScenarioCompositionTests`).
 
 ## 7. Simulator
 

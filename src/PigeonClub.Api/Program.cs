@@ -45,7 +45,7 @@ app.MapPost("/events", async (HttpRequest request, IEventStore store, Cancellati
     try
     {
         using var doc = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
-        incoming = EventParser.Parse(doc.RootElement);
+        incoming = EventParser.ParseIncoming(doc.RootElement);
     }
     catch (JsonException ex)
     {

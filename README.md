@@ -1,26 +1,30 @@
 # Racing pigeon club: race results and timer audit
 
-The service takes events from the electronic timers of pigeon lofts and computes race results. Events can be duplicated, arrive out of order and arrive hours late. After
-a power outage the timer's clock is wrong, so time is corrected using the judge's check (`clock_check`).
+The service takes events from the electronic timers of pigeon lofts and computes race results, although events can be
+duplicated, arrive out of order and arrive hours late. After a power outage a timer's clock is wrong, so time is
+corrected using the judge's check (`clock_check`). Of the club's disputes I close one, **which loft is tampering with
+the time**: every race has an audit that explains each result and flags timers an honest clock cannot explain.
 
-Of the club's disputes I close one: **which loft is tampering with the time**. Every race has an audit: where
-each result came from, why a bird is not in the table, and which timers behave in a way an honest clock cannot.
-I chose one dispute because the task values depth over breadth. This dispute rests on the same data and
-the same time correction as the required results, so it needs no new data (weather, bird reliability) and
-does not distract from the correctness of the results.
+## Quick start (Docker only)
 
-The original task text is not in this repository because it belongs to its author, so `docs/TASK.md` only explains this; in
-a real project it would hold the customer's full requirements verbatim.
+```bash
+docker compose up --build   # app + db + simulator; open http://localhost:8080
+scripts/test.sh             # every test project in a .NET 10 SDK container; ends with ALL TEST PROJECTS PASSED
+scripts/e2e.sh              # needs port 8080 free; same compose project and volume as `docker compose up`;
+                            # stops the stack at the end; ends with E2E PASSED
+```
+
+**Reading order for a 30-minute review:** this README → [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) (what the task
+leaves open and what I decided) → [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) (how the agents built and checked it).
+Everything else (SPEC, ADRs, ARCHITECTURE, agent briefs, reviews) is evidence to dip into.
+
+I chose one dispute because the task values depth over breadth. This dispute rests on the same data and the same time
+correction as the required results, so it needs no new data (weather, bird reliability) and does not distract from the
+correctness of the results.
 
 ## Run
 
-Only Docker is needed.
-
-```bash
-docker compose up --build
-```
-
-- Three services start: `db` (PostgreSQL 17), `app` (http://localhost:8080) and `simulator`.
+- `docker compose up --build` starts three services: `db` (PostgreSQL 17), `app` (http://localhost:8080) and `simulator`.
 - http://localhost:8080 is the audit page: the list of races, the results, evidence for each row (raw `clock`,
   segment, offset, which `clock_check` was used, true time, the ring the bird was identified by), birds without a
   result and the reason, ignored arrivals, and timer findings. The page refreshes every 5 s.
@@ -28,16 +32,9 @@ docker compose up --build
   duplicates, shuffling, a timer that stays silent and then sends everything at once, power outages, arrivals before
   release and re-entries, visits to a foreign loft, birds without an entry, birds that never arrive, a ring replacement
   reported late or never.
-- One loft in the simulator cheats. By default this is `live2026-loft-03` (environment variables `SIM_SEED=2026`,
-  `SIM_CHEAT_LOFT=3`; `SIM_CHEAT_LOFT=0` turns it off). Each race day it does one of two things, when it can: it sets
-  its timer clock back by some minutes shortly before its own birds come home (the judge's check after the race then
-  shows `PRE_OUTAGE_DEVIATION` or `CHECK_MISMATCH`), or it rewinds single finishes to before the previous event of the
-  timer (`CLOCK_REGRESSION`). Where to look: `docker compose logs -f simulator` prints `cheating loft=…` at start, and
-  for every race day where the cheat was applied a line `cheating loft falsified its clock (…) — see
-  http://app:8080/races/{race_id}/audit`. That host name is the compose network's; open the race on
-  http://localhost:8080 and read the findings for this loft's timer. On those days the log line comparing the app's results with
-  the simulated truth can show a difference for this loft: the audit flags the cheat, it does not undo it (see
-  "What is missing").
+- One loft cheats, `live2026-loft-03` by default (`SIM_CHEAT_LOFT=0` turns it off): it sets its timer clock back
+  before its birds come home or rewinds single finishes, and the audit shows `PRE_OUTAGE_DEVIATION`, `CHECK_MISMATCH`
+  or `CLOCK_REGRESSION`. `docker compose logs -f simulator` names each race it falsified. The audit flags the cheat; it does not undo it.
 - Stop: `docker compose down`. The data stays in the `pgdata` volume, and the next `up` sees it.
   `docker compose down -v` wipes the database and the simulator state.
 
@@ -49,7 +46,7 @@ scripts/e2e.sh    # full stack: up --build, verify, down, up, compare results be
 ```
 
 Or `make test`, `make e2e`, `make up` (`docker compose up -d --build`), `make down`. The scripts need bash and Docker
-(they also work with Git Bash). `scripts/test.sh` at the final commit: Domain 79, Api 86, Simulator 44 tests, all
+(they also work with Git Bash). `scripts/test.sh` at the final commit: Domain 79, Api 89, Simulator 44 tests, all
 passing. The Api tests include every file in `tests/scenarios/` (`ScenarioTests`), run against an in-memory store.
 
 `scripts/e2e.sh` in order: brings the stack up and waits for `/health`; checks that `GET /` serves the page;
@@ -144,10 +141,10 @@ How the agents worked: [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
 
 ## What is missing / what I would do next
 
-- **arm64 is built only in CI, and CI has never run.** The base images are official and multi-architecture, and
-  `.github/workflows/ci.yml` builds both images for `linux/amd64` and `linux/arm64` (buildx + QEMU), but that workflow
-  has never been executed, and the stack has not been run on an arm64 machine. `dotnet format --verify-no-changes` is
-  not in CI yet.
+- **arm64 is checked only in CI.** CI ([run 48342422829](https://github.com/lirik173/pigeon-race-timing/actions/runs/48342422829))
+  passed on commit 2680bb7: build with warnings as errors, tests, both images built for linux/amd64 and linux/arm64,
+  and `scripts/e2e.sh`. The stack has not been run on a physical arm64 machine. `dotnet format --verify-no-changes`
+  is not in CI.
 - **No automated test against PostgreSQL other than `scripts/e2e.sh`.** All `dotnet test` API tests use an in-memory
   store. The real path (`ON CONFLICT`, recording conflicts, `503` on an outage, persistence after a restart) is
   exercised only by the e2e script and by the manual runs in `docs/reviews/code-review.md`.
@@ -183,7 +180,9 @@ How the agents worked: [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
 - `src/PigeonClub.Simulator/`: timer simulator, independent oracle, CLI `verify` / `generate` / `run`.
 - `tests/`: Domain, Api and Simulator tests and `tests/scenarios/*.json` (black-box scenarios).
 - `scripts/`: `test.sh`, `e2e.sh`.
-- `docs/`: SPEC, `TASK.md` (why the task text is absent), agent briefs (`agents/`), reviews (`reviews/`; they
+- `docs/TASK.md`: the original task text is not in this repository because it belongs to its author, so this file
+  only explains that; in a real project it would hold the customer's full requirements verbatim.
+- `docs/`: SPEC, agent briefs (`agents/`), reviews (`reviews/`; they
   describe the code before the fix round, so their line numbers and defects are historical), ADRs,
   assumptions, architecture, AI workflow.
 - `.github/workflows/`: CI.

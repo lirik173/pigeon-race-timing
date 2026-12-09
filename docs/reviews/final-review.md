@@ -1,5 +1,7 @@
 # Final pre-publication review
 
+Status: findings 1–11 fixed in 2680bb7 (brief 11); finding 12 and the legacy rng draw deliberately left (brief 11 item 8).
+
 **Verdict: FIX FIRST.** There is one blocker. It is a small fix, but without it a crafted stream of events crashes the whole API process. Everything else is should-fix or nit.
 
 How this was checked: I read all of `src/` and `tests/`, `AGENTS.md` and `docs/SPEC.md`. I ran the three test projects in `sdk:10.0` on a copy of the tree, and all passed: Domain 70/70, Api 72/72, Simulator 44/44. I ran throwaway probe tests on that copy (findings 1–3). I ran one probe against a throwaway `postgres:17-alpine` container, not the compose stack (finding 4).
@@ -65,9 +67,6 @@ How this was checked: I read all of `src/` and `tests/`, `AGENTS.md` and `docs/S
 - **Smallest fix:**
   - Replace the references with "SPEC §3", "SPEC §4.5" and so on, and drop the quote.
   - In `AGENTS.md` and `SPEC.md`, say that the original is not published and that SPEC is the contract.
-- **Not a leak, for the record:**
-  - `docs/TASK.original.local.md` is excluded only through `.git/info/exclude`, so a `git push` is safe. A zip or copy of the folder would include it.
-  - The local folder name contains the name of the company that set the task. Do not reuse it as the public repository name.
 
 ### 8. should-fix: `BuildEntryReports` does five things, which breaks AGENTS.md §8 ("one reason to change", small functions)
 - **Where:** `RaceCalculator.cs:204-285`. In 80 lines it:

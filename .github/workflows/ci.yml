@@ -19,8 +19,6 @@ jobs:
         run: dotnet restore PigeonClub.slnx
       - name: Build (warnings as errors)
         run: dotnet build PigeonClub.slnx -c Release --no-restore -warnaserror
-      # `dotnet format --verify-no-changes` is not run yet: it reports 15 whitespace findings in files of other
-      # roles (PostgresEventStore.cs, Delivery.cs, OrderIndependenceTests.cs). Add it once those are formatted.
       - name: Test (all test projects)
         run: dotnet test PigeonClub.slnx -c Release --no-build
 

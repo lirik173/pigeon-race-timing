@@ -1,6 +1,6 @@
 # Assumptions
 
-This lists every place where the task is silent or allows more than one answer. The decision is recorded in
+This lists the places I found where the task is silent or allows more than one answer. The decision is recorded in
 `docs/SPEC.md` (the contract). Sources: SPEC §3–§5 (including the "revision 2" notes), the Ambiguities section in
 `tests/scenarios/README.md`, the reviews in `docs/reviews/`.
 

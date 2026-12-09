@@ -101,8 +101,6 @@ public static class FindingCode
     public const string ImplausibleSpeed = "IMPLAUSIBLE_SPEED";
     public const string UnknownRingAtLoft = "UNKNOWN_RING_AT_LOFT";
     public const string ValueOutOfRange = "VALUE_OUT_OF_RANGE";
-
-    // Not listed in SPEC §5 but required by "ignored/omitted + audit finding" in SPEC §4.2 / §4.5.
     public const string AmbiguousRing = "AMBIGUOUS_RING";
     public const string MissingDistance = "MISSING_DISTANCE";
 }

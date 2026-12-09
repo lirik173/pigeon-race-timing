@@ -81,7 +81,9 @@ timer whose id equals any `loft_id` of R, the id namespaces evidently differ →
 **strictly after** `release_at`. Finish = the earliest such true time. Earlier/equal ones are pre-release entries;
 later ones are re-entries. Birds with no candidate are omitted.
 
-**4.5 Speed.** `distance_m[loft_id] / (flight_seconds / 60)` in `decimal`; rounded to 2 places,
+**4.5 Speed.** `distance_m[loft_id] * 60 / flight_seconds` in `decimal` — multiply first, divide once
+(dividing seconds by 60 first is inexact in `decimal` and misrounds exact x.xx5 values, e.g. d=102517 m,
+s=4960 s must give 1240.13, not 1240.12; found by the `sim` agent's oracle). Rounded to 2 places,
 midpoint away from zero. Sort by unrounded speed descending, ties by ring (ordinal) ascending.
 Missing or non-positive distance → omitted + audit finding. Output: JSON array of
 `{"ring": string, "speed_m_per_min": number}`.

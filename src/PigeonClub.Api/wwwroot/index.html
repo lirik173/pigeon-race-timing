@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pigeon club — race audit</title>
+<!-- Single dependency-free page: no CDN, no build step. Data: GET /races, GET /races/{id}/audit (SPEC §5). -->
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: #222; background: #fafafa; }
+  header { padding: 8px 16px; background: #234; color: #fff; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header label, header span { font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; padding: 16px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; }
+  h2 { font-size: 15px; margin: 4px 0 8px; }
+  h3 { font-size: 14px; margin: 4px 0 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { font-size: 12px; color: #555; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #races tr { cursor: pointer; }
+  #races tr:hover, tr.expandable:hover { background: #f0f4ff; }
+  #races tr.selected { background: #dde6ff; }
+  tr.expandable { cursor: pointer; }
+  tr.evidence td { background: #f7f7f7; }
+  .ev { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 4px 16px; }
+  .ev dt { color: #555; } .ev dd { margin: 0; }
+  .badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: 600; }
+  .error { background: #fdd; color: #900; } .warning { background: #ffe9b3; color: #704b00; } .info { background: #e3ecff; color: #234; }
+  .ok { background: #dfd; color: #060; }
+  .finding { border-left: 4px solid #ccc; padding: 4px 8px; margin: 4px 0; }
+  .finding.error { border-color: #c00; } .finding.warning { border-color: #e0a000; } .finding.info { border-color: #6a8fd8; }
+  .muted { color: #777; } .err { color: #b00; font-weight: 600; }
+  .timers td { white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pigeon club — race results and timer audit</h1>
+  <label><input type="checkbox" id="auto" checked> auto-refresh every 5 s</label>
+  <span id="status" class="muted"></span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>Races</h2>
+      <table><thead><tr><th>Race</th><th>Release (UTC)</th><th class="num">Fin./entries</th></tr></thead>
+        <tbody id="races"></tbody></table>
+    </section>
+    <section class="muted">
+      <h3>How to read the audit</h3>
+      Every timer clock can be wrong after a power cut. The true time of an arrival is
+      <code>raw clock + offset</code>; the offset comes from a judge's <code>clock_check</code> in the same
+      power segment (segment = number of <code>power_on</code> events before it, by <code>seq</code>).
+      Segment 0 without a check uses offset 0. Errors under <b>Timer findings</b> are things an honest
+      timer cannot produce (clock going back, checks that disagree): that is where to look for a loft
+      that cheats with time. JSON: <code>/races</code>, <code>/races/{id}/results</code>, <code>/races/{id}/audit</code>.
+    </section>
+  </div>
+  <div id="detail"><section class="muted">Select a race on the left.</section></div>
+</main>
+<script>
+"use strict";
+const REFRESH_MS = 5000;
+const state = { race: decodeURIComponent(location.hash.replace(/^#race=/, "")) || null, open: new Set() };
+
+// Tiny DOM builder: text always goes through textContent, so ids/rings from the wire are never parsed as HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const badge = (cls, text) => h("span", { class: "badge " + cls }, text);
+const fmtTime = t => t ? String(t).replace("T", " ").replace(/\+00:00$|Z$/, "") : "—";
+function fmtDur(sec) {
+  if (sec === null || sec === undefined) return "—";
+  const s = Number(sec), sign = s < 0 ? "−" : "", a = Math.abs(s);
+  const dd = Math.floor(a / 86400), hh = Math.floor(a % 86400 / 3600), mm = Math.floor(a % 3600 / 60), ss = Math.round(a % 60 * 1000) / 1000;
+  return `${sign}${dd ? dd + "d " : ""}${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")} (${s} s)`;
+}
+
+async function getJson(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+
+// List and detail are loaded independently, so one failing request does not hide the other.
+async function refresh() {
+  const [list, detail] = await Promise.allSettled([
+    getJson("/races?limit=1000").then(renderRaces),
+    state.race ? getJson(`/races/${encodeURIComponent(state.race)}/audit`).then(renderDetail) : null,
+  ]);
+  const errors = [list, detail].filter(r => r.status === "rejected").map(r => String(r.reason.message || r.reason));
+  setStatus(errors.length ? errors.join(" · ") : `updated ${new Date().toLocaleTimeString()}`, errors.length > 0);
+}
+function setStatus(text, isErr) {
+  const s = document.getElementById("status");
+  s.textContent = text; s.className = isErr ? "err" : "muted";
+}
+
+function renderRaces(races) {
+  const body = document.getElementById("races");
+  body.replaceChildren(...races.map(r => h("tr", {
+      class: r.race_id === state.race ? "selected" : null,
+      onclick: () => select(r.race_id),
+    },
+    h("td", { class: "mono" }, r.race_id),
+    h("td", { class: "mono" }, fmtTime(r.release_at)),
+    h("td", { class: "num" }, `${r.finished}/${r.entries}`))));
+  if (races.length === 0) body.append(h("tr", {}, h("td", { colspan: 3, class: "muted" }, "No races yet.")));
+}
+
+function select(id) {
+  state.race = id; state.open.clear();
+  history.replaceState(null, "", "#race=" + encodeURIComponent(id));
+  refresh();
+}
+
+// One arrival's evidence: exactly the fields of ArrivalEvidence in the audit.
+function evidence(ev, extra) {
+  const rows = [
+    ["timer_id / seq", `${ev.timer_id} / ${ev.seq}`],
+    ["ring on the arrival", ev.arrival_ring],
+    ev.matched_ring ? ["matched entry ring", `${ev.matched_ring} (via ring_replaced)`] : null,
+    ["raw timer clock", fmtTime(ev.clock)],
+    ["power segment", ev.segment],
+    ["clock_check used", ev.clock_check_seq === null ? (ev.segment === 0 ? "none (segment 0: clock trusted, offset 0)" : "none in this segment → true time unknown") : `seq ${ev.clock_check_seq}`],
+    ["offset (true − clock)", fmtDur(ev.offset_seconds)],
+    ["true time", fmtTime(ev.true_time)],
+    ["flight time", fmtDur(ev.flight_seconds)],
+    ev.speed_m_per_min !== null ? ["speed", `${ev.speed_m_per_min} m/min`] : null,
+    ...(extra || []),
+  ].filter(Boolean);
+  return h("dl", { class: "ev mono" }, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+}
+
+// A clickable row followed by a hidden evidence row; open/closed state survives auto-refresh.
+function expandable(key, cells, colspan, ev, extra) {
+  const isOpen = state.open.has(key);
+  const evRow = h("tr", { class: "evidence", hidden: !isOpen }, h("td", { colspan }, ev ? evidence(ev, extra) : "no arrival evidence"));
+  const row = h("tr", { class: "expandable", title: "click for evidence", onclick: () => {
+    if (state.open.has(key)) state.open.delete(key); else state.open.add(key);
+    evRow.hidden = !state.open.has(key);
+    row.firstChild.textContent = state.open.has(key) ? "▾" : "▸";
+  } }, h("td", {}, isOpen ? "▾" : "▸"), cells);
+  return [row, evRow];
+}
+
+function timerBadges(findingsByTimer, timer) {
+  const f = findingsByTimer.get(timer) || [];
+  const worst = ["error", "warning"].find(s => f.some(x => x.severity === s));
+  return worst ? badge(worst, `${f.filter(x => x.severity === worst).length} ${worst}`) : null;
+}
+
+function renderDetail(a) {
+  const findingsByTimer = new Map();
+  for (const f of a.findings) {
+    const k = f.timer_id || "(race)";
+    if (!findingsByTimer.has(k)) findingsByTimer.set(k, []);
+    findingsByTimer.get(k).push(f);
+  }
+  const entryByRing = new Map(a.entries.map(e => [e.ring, e]));
+  const rank = { error: 0, warning: 1, info: 2 };
+  const findings = [...a.findings].sort((x, y) => (rank[x.severity] ?? 3) - (rank[y.severity] ?? 3));
+  const counts = s => a.findings.filter(f => f.severity === s).length;
+
+  // --- timer findings first: this is the "whose loft cheats with time" answer
+  const findingsSection = h("section", {},
+    h("h2", {}, "Timer findings ", badge("error", `${counts("error")} error`), " ", badge("warning", `${counts("warning")} warning`), " ", badge("info", `${counts("info")} info`)),
+    findings.length === 0 ? h("p", {}, badge("ok", "clean"), " No integrity problems found for the timers of this race.") : [
+      h("table", { class: "timers" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Timer"), h("th", {}, "Errors"), h("th", {}, "Warnings"), h("th", {}, "Info"), h("th", {}, "Codes"))),
+        h("tbody", {}, [...findingsByTimer].sort((x, y) =>
+            y[1].filter(f => f.severity === "error").length - x[1].filter(f => f.severity === "error").length
+            || y[1].length - x[1].length).map(([t, fs]) => h("tr", {},
+          h("td", { class: "mono" }, t),
+          ...["error", "warning", "info"].map(s => h("td", { class: "num" }, fs.filter(f => f.severity === s).length || "")),
+          h("td", { class: "mono" }, [...new Set(fs.map(f => f.code))].join(", ")))))),
+      ...findings.map(f => h("div", { class: "finding " + f.severity },
+        badge(f.severity, f.severity), " ", h("b", { class: "mono" }, f.code), " ",
+        f.timer_id ? h("span", { class: "mono" }, `timer ${f.timer_id}`) : null,
+        f.seqs && f.seqs.length ? h("span", { class: "mono muted" }, ` seq ${f.seqs.join(", ")}`) : null,
+        h("div", {}, f.message))),
+    ]);
+
+  // --- ranked results, each row expands to the arrival that produced it
+  const results = h("section", {},
+    h("h2", {}, `Results (${a.results.length})`),
+    a.results.length === 0 ? h("p", { class: "muted" }, "Nobody has finished (yet).") :
+    h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", { class: "num" }, "#"), h("th", {}, "Ring"), h("th", {}, "Loft"),
+        h("th", { class: "num" }, "Speed m/min"), h("th", {}, "True arrival (UTC)"), h("th", {}, "Timer"))),
+      h("tbody", {}, a.results.map((r, i) => {
+        const e = entryByRing.get(r.ring) || {};
+        const ev = e.finish || null;
+        return expandable("res:" + r.ring, [
+          h("td", { class: "num" }, i + 1),
+          h("td", { class: "mono" }, r.ring),
+          h("td", { class: "mono" }, e.loft_id || "?"),
+          h("td", { class: "num" }, r.speed_m_per_min),
+          h("td", { class: "mono" }, ev ? fmtTime(ev.true_time) : "—"),
+          h("td", { class: "mono" }, ev ? ev.timer_id : "", " ", ev ? timerBadges(findingsByTimer, ev.timer_id) : null),
+        ], 7, ev, [["distance", `${e.distance_m} m`]]);
+      }))));
+
+  // --- entered birds without a result, and why
+  const why = { not_arrived: "no arrival after release attributed to this bird", pending_clock: "arrived, but its timer segment has no clock_check yet (true time unknown)", no_distance: "no positive distance for its loft" };
+  const notFinished = a.entries.filter(e => e.status !== "finished");
+  const dnf = h("section", {},
+    h("h2", {}, `Entered birds without a result (${notFinished.length})`),
+    notFinished.length === 0 ? h("p", { class: "muted" }, "None.") :
+    h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Ring"), h("th", {}, "Loft"), h("th", {}, "Status"), h("th", {}, "Why"))),
+      h("tbody", {}, notFinished.map(e => {
+        const ev = e.finish || (e.pending && e.pending[0]) || null;
+        const extra = e.pending && e.pending.length > 1 ? [["other pending arrivals", e.pending.slice(1).map(p => `${p.timer_id}#${p.seq}`).join(", ")]] : [];
+        return expandable("dnf:" + e.ring, [
+          h("td", { class: "mono" }, e.ring), h("td", { class: "mono" }, e.loft_id),
+          h("td", {}, badge(e.status === "not_arrived" ? "info" : "warning", e.status)),
+          h("td", {}, why[e.status] || e.status),
+        ], 5, ev, extra);
+      }))));
+
+  // --- arrivals that were stored but did not count
+  const reasonText = { before_release: "true time not after release", re_entry: "bird already finished earlier", not_entered: "ring not entered in this race", foreign_loft: "arrived at another loft's timer", clock_unknown: "segment without clock_check", ambiguous_ring: "ring maps to several entries" };
+  const ignored = h("section", {},
+    h("h2", {}, `Ignored arrivals (${a.ignored_arrivals.length})`),
+    a.ignored_arrivals.length === 0 ? h("p", { class: "muted" }, "None.") :
+    h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Timer / seq"), h("th", {}, "Ring"), h("th", {}, "Reason"), h("th", {}, "Attributed to"), h("th", {}, "True time (UTC)"))),
+      h("tbody", {}, a.ignored_arrivals.map(x => expandable(`ign:${x.arrival.timer_id}:${x.arrival.seq}`, [
+        h("td", { class: "mono" }, `${x.arrival.timer_id} / ${x.arrival.seq}`),
+        h("td", { class: "mono" }, x.arrival.arrival_ring),
+        h("td", {}, badge("info", x.reason), " ", reasonText[x.reason] || ""),
+        h("td", { class: "mono" }, x.attributed_to || "—"),
+        h("td", { class: "mono" }, fmtTime(x.arrival.true_time)),
+      ], 6, x.arrival)))));
+
+  const head = h("section", {},
+    h("h2", { class: "mono" }, a.race_id),
+    h("div", {}, "Release: ", h("span", { class: "mono" }, fmtTime(a.release_at)), " UTC · ",
+      `${a.entries.length} entered · ${a.results.length} finished`,
+      "loft_filter_applied" in a ? ` · home-loft filter (SPEC §4.3): ${a.loft_filter_applied ? "applied" : "not applied"}` : ""));
+
+  document.getElementById("detail").replaceChildren(head, findingsSection, results, dnf, ignored);
+}
+
+window.addEventListener("hashchange", () => {
+  const id = decodeURIComponent(location.hash.replace(/^#race=/, ""));
+  if (id && id !== state.race) { state.race = id; state.open.clear(); refresh(); }
+});
+setInterval(() => { if (document.getElementById("auto").checked && !document.hidden) refresh(); }, REFRESH_MS);
+refresh();
+</script>
+</body>
+</html>

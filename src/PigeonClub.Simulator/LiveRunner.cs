@@ -56,7 +56,7 @@ public sealed class LiveRunner(HttpClient http, LiveOptions opt, TextWriter log,
         season.FastForward(start);
         log.WriteLine($"simulator live: app={baseUrl} namespace={opt.World.Namespace} seed={opt.World.Seed} " +
                       $"lofts={opt.World.Lofts} birds/loft={opt.World.BirdsPerLoft} interval={opt.RaceInterval.TotalSeconds}s " +
-                      $"cheating loft={(opt.World.Cheating ? $"{opt.World.Namespace}-loft-{opt.World.CheatLoft:D2}" : "none")} resuming at race {start + 1}");
+                      $"cheating loft={CheatingLoftDescription()} resuming at race {start + 1}");
 
         var sender = new EventSender(http, baseUrl, maxAttempts: 0, EventSender.DefaultBackoff, log);
         int sent = 0;
@@ -82,21 +82,27 @@ public sealed class LiveRunner(HttpClient http, LiveOptions opt, TextWriter log,
         }
     }
 
+    /// <summary>The cheater exists so the audit (SPEC §5) has something to show; say where to look.</summary>
+    private string CheatingLoftDescription() => opt.World.Cheating
+        ? $"{opt.World.Namespace}-loft-{opt.World.CheatLoft:D2} (rewinds its clock for its own birds' finishes; " +
+          "GET /races/{race_id}/audit shows the evidence)"
+        : "none";
+
     private async Task CompareAsync(string baseUrl, RaceDay day, CancellationToken ct)
     {
         var t = day.Truth;
         log.WriteLine($"race {t.RaceId} (release {Iso.Format(t.ReleaseAt)}): {day.Events.Count} events sent; faults: {t.Faults}");
+        if (t.Faults.CheatedArrivals > 0)
+            log.WriteLine($"  {t.Faults.CheatedArrivals} finish(es) at the cheating loft were rewound — see {baseUrl}/races/{Uri.EscapeDataString(t.RaceId)}/audit");
         try
         {
             using var resp = await http.GetAsync($"{baseUrl}/races/{Uri.EscapeDataString(t.RaceId)}/results", ct);
             string body = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) { log.WriteLine($"  results: HTTP {(int)resp.StatusCode}"); return; }
             var actual = Verifier.ParseResults(body);
-            bool same = actual.Count == day.Expected.Count && actual.Zip(day.Expected).All(p => p.First == p.Second);
-            string cheat = t.Faults.CheatedArrivals > 0 ? $" ({t.Faults.CheatedArrivals} finish(es) at the cheating loft were rewound — see /races/{t.RaceId}/audit)" : "";
-            log.WriteLine(same
-                ? $"  app results match the simulated truth ({actual.Count} bird(s)){cheat}"
-                : $"  app results differ from the simulated truth{cheat}: truth=[{string.Join(", ", day.Expected.Select(e => $"{e.Ring} {e.SpeedMPerMin}"))}] app=[{string.Join(", ", actual.Select(e => $"{e.Ring} {e.SpeedMPerMin}"))}]");
+            log.WriteLine(Verifier.SameResults(day.Expected, actual)
+                ? $"  app results match the simulated truth ({actual.Count} bird(s))"
+                : $"  app results differ from the simulated truth: truth=[{string.Join(", ", day.Expected.Select(e => $"{e.Ring} {e.SpeedMPerMin}"))}] app=[{string.Join(", ", actual.Select(e => $"{e.Ring} {e.SpeedMPerMin}"))}]");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or FormatException or JsonException or InvalidOperationException)
         {
@@ -116,12 +122,16 @@ public sealed class LiveRunner(HttpClient http, LiveOptions opt, TextWriter log,
                 if (resp.IsSuccessStatusCode) return;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
-            if (DateTime.UtcNow - lastLog > TimeSpan.FromSeconds(10))
+            if (DateTime.UtcNow - lastLog > HealthLogInterval)
             {
                 log.WriteLine($"waiting for {baseUrl}/health ({(int)(DateTime.UtcNow - since).TotalSeconds}s)…");
                 lastLog = DateTime.UtcNow;
             }
-            await _delay(TimeSpan.FromSeconds(1), ct);
+            await _delay(HealthPollInterval, ct);
         }
     }
+
+    // live mode waits for the app forever (compose may start it later), logging now and then
+    private static readonly TimeSpan HealthPollInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan HealthLogInterval = TimeSpan.FromSeconds(10);
 }

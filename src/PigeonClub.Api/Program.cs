@@ -29,18 +29,9 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var app = builder.Build();
 
-app.MapGet("/", () => Results.Json(new
-{
-    service = "pigeon-club",
-    endpoints = new[]
-    {
-        "POST /events",
-        "GET /races",
-        "GET /races/{race_id}/results",
-        "GET /races/{race_id}/audit",
-        "GET /health",
-    },
-}));
+// GET / → wwwroot/index.html: the audit page (SPEC §5). Static, dependency-free; it only calls the JSON endpoints below.
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapGet("/health", async (IEventStore store, CancellationToken ct) =>
     await store.PingAsync(ct)

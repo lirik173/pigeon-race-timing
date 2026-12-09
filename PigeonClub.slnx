@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PigeonClub.Api/PigeonClub.Api.csproj" />
+    <Project Path="src/PigeonClub.Domain/PigeonClub.Domain.csproj" />
+    <Project Path="src/PigeonClub.Simulator/PigeonClub.Simulator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PigeonClub.Api.Tests/PigeonClub.Api.Tests.csproj" />
+    <Project Path="tests/PigeonClub.Domain.Tests/PigeonClub.Domain.Tests.csproj" />
+    <Project Path="tests/PigeonClub.Simulator.Tests/PigeonClub.Simulator.Tests.csproj" />
+  </Folder>
+</Solution>

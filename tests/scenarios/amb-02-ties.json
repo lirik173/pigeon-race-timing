@@ -4,7 +4,7 @@
   "events": [
     {
       "type": "race",
-      "race_id": "ADV-AMB-02",
+      "race_id": "ADV-AMB-02-v2",
       "release_at": "2026-07-02T06:00:00Z",
       "entries": [
         {
@@ -32,39 +32,39 @@
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB02-X",
       "seq": 1,
-      "race_id": "ADV-AMB-02",
+      "race_id": "ADV-AMB-02-v2",
       "ring": "UA-26-2202",
       "clock": "2026-07-02T07:20:00Z"
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB02-X",
       "seq": 2,
-      "race_id": "ADV-AMB-02",
+      "race_id": "ADV-AMB-02-v2",
       "ring": "UA-26-2201",
       "clock": "2026-07-02T07:20:00Z"
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-Y",
+      "timer_id": "TMR-AMB02-Y",
       "seq": 1,
-      "race_id": "ADV-AMB-02",
+      "race_id": "ADV-AMB-02-v2",
       "ring": "UA-26-2203",
       "clock": "2026-07-02T07:40:00Z"
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-Z",
+      "timer_id": "TMR-AMB02-Z",
       "seq": 1,
-      "race_id": "ADV-AMB-02",
+      "race_id": "ADV-AMB-02-v2",
       "ring": "UA-26-2209",
       "clock": "2026-07-02T07:40:00Z"
     }
   ],
   "expected": {
-    "ADV-AMB-02": [
+    "ADV-AMB-02-v2": [
       {
         "ring": "UA-26-2201",
         "speed_m_per_min": 1250.0

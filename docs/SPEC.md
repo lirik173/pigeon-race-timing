@@ -47,7 +47,7 @@ DB data in named volume `pgdata`. App has a healthcheck on `GET /health`.
   `ring_replaced` → `(old_ring, new_ring)`. `INSERT … ON CONFLICT DO NOTHING`. **First write wins.**
 - A re-send with the same key but a different payload is still answered 2xx, is NOT applied, and is recorded
   (table `event_conflicts`) for the audit.
-- Responses: `200 {"status":"accepted"}` / `200 {"status":"duplicate"}`; `400` with a reason for non-JSON,
+- Numbers too large for `decimal`/`long` are a `400`, never a 5xx. Responses: `200 {"status":"accepted"}` / `200 {"status":"duplicate"}`; `400` with a reason for non-JSON,
   unknown `type`, or a missing/unparseable required field. Unknown extra fields are ignored. Be liberal:
   `seq` integer (accept numeric string), distances int or float, timestamps any ISO 8601 with `Z` or offset,
   optional fractional seconds.
@@ -61,7 +61,10 @@ For race R (`release_at`, `entries`, `distances_m`):
 count of that timer's `power_on` events with smaller `seq` (a `power_on` itself starts the new segment).
 Offset of an event = `true_time − clock` taken from a `clock_check` in the **same segment**:
 the nearest check with `seq` ≥ the event's seq; if none, the last check before it.
-Segment 0 with no check → offset 0. Segment ≥1 with no check → the event's true time is **unknown**
+**Segment 0 always has offset 0** — the task states the clock is right before the first outage; a check in
+segment 0 that disagrees is NOT applied and raises `PRE_OUTAGE_DEVIATION` (revision 2: applying it produced a wrong
+provisional result whenever a `power_on` was still in flight and its segment's check looked like a segment-0 check;
+found by the black-box red team). Segment ≥1 with no check → the event's true time is **unknown**
 (arrival is "pending", not ranked, until a check arrives). `true = clock + offset`.
 Assumption: a `clock_check` only *reads* the clock (does not set it), so the offset is constant within a segment
 and applies to events both before and after the check. The "nearest following check" rule also yields correct
@@ -73,13 +76,22 @@ in the same component; if several entries share the component and none matches e
 Results always report the ring as written in `entries`. No time ordering of replacements is assumed
 (the event has no timestamp and may arrive late).
 
-**4.3 Home loft.** An arrival counts only if `arrival.timer_id == entry.loft_id` (assumption: one timer per loft,
-identified by the loft id; visits to foreign lofts are not a finish). Safety net: if no arrival of R comes from a
-timer whose id equals any `loft_id` of R, the id namespaces evidently differ → the loft filter is disabled for R.
+**4.3 Home loft (decided per entry).** If any timer event in the store (any type, any race) has
+`timer_id == entry.loft_id`, that timer is the bird's home timer and only its arrivals count (one timer per loft,
+identified by the loft id; a visit to a foreign loft is not a finish, it is reported as `foreign_loft`).
+If no such timer exists, the protocol gives no way to link timers to lofts → arrivals of that bird from any timer count.
+(Revision 2: was a per-race switch; a single unrelated timer named like a loft could then silently drop
+every other bird of the race. Found in cross-model review.)
 
-**4.4 Finish.** Candidates: arrivals with `race_id == R`, attributed to the entry, passing 4.3, with known true time
-**strictly after** `release_at`. Finish = the earliest such true time. Earlier/equal ones are pre-release entries;
-later ones are re-entries. Birds with no candidate are omitted.
+**4.4 Finish.** Candidates: arrivals with `race_id == R`, attributed to the entry, passing 4.3.
+Finish = the earliest candidate whose true time is known and **strictly after** `release_at`. Earlier/equal ones
+are pre-release entries; later ones are re-entries. Birds with no such candidate are omitted.
+**Pending guard (revision 2):** a candidate with unknown true time (unchecked segment) may be the real first entry.
+The finish is final only if every unknown-time candidate is provably irrelevant: same timer as the finish and
+either (a) higher `seq` than the finish (a re-entry), or (b) lower `seq` while some known-time event of that timer
+with a higher `seq` than the unknown candidate has true time ≤ `release_at` (so it was a pre-release entry —
+in practice the `power_on` that opens the finish's segment). Otherwise the bird is `pending_clock` and omitted
+until the missing `clock_check` arrives; ranking it by a later re-entry would publish a wrong, slower speed.
 
 **4.5 Speed.** `distance_m[loft_id] * 60 / flight_seconds` in `decimal` — multiply first, divide once
 (dividing seconds by 60 first is inexact in `decimal` and misrounds exact x.xx5 values, e.g. d=102517 m,
@@ -87,6 +99,10 @@ s=4960 s must give 1240.13, not 1240.12; found by the `sim` agent's oracle). Rou
 midpoint away from zero. Sort by unrounded speed descending, ties by ring (ordinal) ascending.
 Missing or non-positive distance → omitted + audit finding. Output: JSON array of
 `{"ring": string, "speed_m_per_min": number}`.
+
+**4.0 Totality.** `Compute` never throws for any input the store can hold: arithmetic that leaves the range of
+`DateTimeOffset`/`decimal` makes that arrival's time unknown or that loft's distance missing, with a finding
+(`VALUE_OUT_OF_RANGE`). One absurd event must not turn a race into a permanent 5xx.
 
 **4.6 HTTP.** Unknown race → `404`. Known race, nobody finished → `200 []`.
 
@@ -104,7 +120,8 @@ Missing or non-positive distance → omitted + audit finding. Output: JSON array
   - `CHECK_MISMATCH` — two checks in one segment imply offsets differing by > 1 s;
   - `PRE_OUTAGE_DEVIATION` — a check in segment 0 with non-zero offset (clock must be right before the first outage);
   - `UNCHECKED_SEGMENT` — arrivals of this race sit in a segment with no check (results provisional);
-  - `SEQ_GAP` — missing `seq` numbers below the max seen (events still in flight; results provisional);
+  - `SEQ_GAP` — severity `info` only: the task says `seq` grows, not that it grows by 1, so a gap is a hint that
+    events may still be in flight, never evidence of cheating;
   - `CONFLICTING_DUPLICATE` — same `(timer_id, seq)` re-sent with a different payload;
   - `IMPLAUSIBLE_SPEED` — speed above 2500 m/min;
   - `UNKNOWN_RING_AT_LOFT` — hint: an un-entered ring arrived after release at a loft whose entered bird never arrived (possible unreported ring replacement).

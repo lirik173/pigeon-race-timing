@@ -19,7 +19,8 @@ namespace PigeonClub.Simulator
               verify --url URL  (--scenario FILE | --dir DIR | --generate [--seed N] [--races K] [--out FILE])
                      [--chaos SEED] [--lofts N] [--birds M] [--attempts A]
                                         POST every event, GET /races/{id}/results for every expected race, diff.
-                                        Exit 0 = all match, 1 = mismatch, 2 = usage / I/O / app unreachable.
+                                        Exit 0 = all match, 1 = mismatch or an event rejected (non-2xx),
+                                        2 = usage / I/O / app unreachable.
 
               generate [--seed N] [--races K] --out FILE [--chaos SEED] [--lofts N] [--birds M]
                                         write a generated scenario (SPEC §6 format) without sending it.
@@ -107,9 +108,12 @@ namespace PigeonClub.Simulator
             stdout.WriteLine($"SUMMARY: {reports.Count - failed}/{reports.Count} scenario(s) passed, " +
                              $"{reports.Sum(r => r.Races) - reports.Sum(r => r.Mismatches)}/{reports.Sum(r => r.Races)} race(s) match");
             foreach (var r in reports.Where(r => !r.Ok)) stdout.WriteLine($"  FAILED: {r.Scenario}");
-            if (reports.Any(r => r.DeliveryFailed)) return 2;
-            return failed == 0 ? 0 : 1;
+            return ExitCode(reports);
         }
+
+        /// <summary>0 = all match, 1 = a mismatch or a rejected event, 2 = the app could not be reached.</summary>
+        public static int ExitCode(IReadOnlyCollection<VerifyReport> reports) =>
+            reports.Any(r => r.DeliveryFailed) ? 2 : reports.All(r => r.Ok) ? 0 : 1;
 
         private static int Generate(Options o, TextWriter stdout, TextWriter stderr)
         {
@@ -166,7 +170,7 @@ namespace PigeonClub.Simulator
 
         private static async Task<bool> HealthyAsync(HttpClient http, string url)
         {
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < HealthAttempts; i++)
             {
                 try
                 {
@@ -174,10 +178,14 @@ namespace PigeonClub.Simulator
                     if (r.IsSuccessStatusCode) return true;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
-                await Task.Delay(1000);
+                await Task.Delay(HealthPollInterval);
             }
             return false;
         }
+
+        // verify gives the app 30 s to come up, then exits 2 (unreachable)
+        private const int HealthAttempts = 30;
+        private static readonly TimeSpan HealthPollInterval = TimeSpan.FromSeconds(1);
     }
 
     internal static class Env

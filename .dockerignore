@@ -1,0 +1,11 @@
+# Build context is the repository root for both images (see docker-compose.yml).
+# src/PigeonClub.Api/Dockerfile.dockerignore overrides this file for the Api image.
+**/bin/
+**/obj/
+**/TestResults/
+.git/
+.github/
+.vs/
+.idea/
+*.user
+docs/

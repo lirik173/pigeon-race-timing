@@ -34,23 +34,35 @@ public class OracleHandCheckedTests
     }
 
     [Fact]
-    public void Seed2_factory_reset_two_outages_midpoint_and_late_ring_replacement()
+    public void Seed2_factory_reset_two_outages_midpoint_late_ring_replacement_and_foreign_loft_visit()
     {
-        // release 2026-05-02T07:57:00Z; distances loft-01 92391, loft-02 113309. The race event is sent twice.
-        // loft-01: seq1 power_on clock 2000-01-01T00:00:00 (factory reset); seq4 check clock 2000-01-01T12:39:09, true 2026-05-02T19:55:58.
+        // release 2026-05-02T07:57:00Z; distances loft-01 92391, loft-02 113309. The check loft-02 seq4 is sent twice.
+        // loft-01: seq1 power_on clock 2000-01-01T00:00:00 (factory reset); seq5 check clock 2000-01-01T12:39:09, true 2026-05-02T19:55:58
+        //   → true = clock + (19:55:58 − 12:39:09 on the 2000-01-01 → 2026-05-02 date shift).
         //   Entry UA-g2-0002 wears UA-g2-0005 (ring_replaced 0002→0005 is sent after all timer events: late → still counts).
         //   0005 seq2 clock 2000-01-01T01:46:51 → true = 19:55:58 − (12:39:09 − 01:46:51) = 19:55:58 − 10:52:18 = 09:03:40
         //   → 1:06:40 = 4000 s → 60·92391/4000 = 5543460/4000 = 1385.865 exactly → 1385.87 (midpoint, away from zero)
+        //   Foreign visit: seq3 is UA-g2-0004 (a loft-02 bird) with race id g2-race-0001, clock 2000-01-01T02:15:26
+        //   → true = 19:55:58 − (12:39:09 − 02:15:26) = 19:55:58 − 10:23:43 = 09:32:15 → 1:35:15 = 5715 s after release.
+        //   Counted as a finish it would give 6798540/5715 = 1189.59… (5715·1189 = 6795135, rem 3405) → 1189.60: wrong,
+        //   SPEC §4.3 — loft-02 has a timer, so only its arrivals count for 0004.
         // loft-02: seq1 power_on clock 06:32:31 (segment 1); seq4 check clock 07:51:14 true 10:04:46 → offset +2:13:32;
         //   seq6 second power_on (segment 2) with its own check seq7 — irrelevant to the finishes.
         //   0003 seq2 clock 07:26:33 → true 09:40:05 → 1:43:05 = 6185 s → 6798540/6185 = 1099.1980… → 1099.20
         //   0004 seq3 clock 07:42:36 → true 09:56:08 → 1:59:08 = 7148 s → 6798540/7148 = 951.1108… → 951.11
-        //        (7148·951 = 6797748, remainder 792); seq5 is its re-entry.
+        //        (7148·951 = 6797748, remainder 792); seq5 is its re-entry. 09:32:15 (foreign) < 09:56:08 (home).
         //   Read naively (no correction) both loft-02 clocks are BEFORE release.
         var day = Tiny(2);
         Assert.Equal(1, day.Truth.Faults.RoundingTraps);
-        Assert.Equal(2, day.Events.Count(e => (string?)e["type"] == "race"));
+        Assert.Equal(1, day.Truth.Faults.ForeignLoftVisits);
+        Assert.Equal(2, day.Events.Count(e => (string?)e["type"] == "clock_check" && (string?)e["timer_id"] == "g2-loft-02" && (long)e["seq"]! == 4));
         Assert.Contains(day.Events, e => (string?)e["clock"] == "2000-01-01T00:00:00Z");
+        Assert.Contains(day.Events, e => (string?)e["type"] == "arrival" && (string?)e["timer_id"] == "g2-loft-01" && (long)e["seq"]! == 3
+                                         && (string?)e["ring"] == "UA-g2-0004" && (string?)e["race_id"] == "g2-race-0001"
+                                         && (string?)e["clock"] == "2000-01-01T02:15:26Z");
+        Assert.Contains(day.Events, e => (string?)e["type"] == "clock_check" && (string?)e["timer_id"] == "g2-loft-01" && (long)e["seq"]! == 5
+                                         && (string?)e["clock"] == "2000-01-01T12:39:09Z" && (string?)e["true_time"] == "2026-05-02T19:55:58Z");
+        Assert.Equal(1189.60m, Speed.MetresPerMinute(113309, 5715));   // what counting the visit would publish
         AssertResults(day, ("UA-g2-0002", 1385.87m), ("UA-g2-0003", 1099.20m), ("UA-g2-0004", 951.11m));
     }
 

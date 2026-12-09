@@ -123,6 +123,28 @@ public class HttpTests
     }
 
     [Fact]
+    public async Task Verify_fails_with_exit_1_when_the_app_rejects_an_event_even_if_results_match()
+    {
+        var s = Scenario.Generate(WorldConfig.ForVerify(2), 2, out _);
+        var app = new FakeApp();
+        foreach (var race in s.Expected) app.Results[race.RaceId] = FakeApp.ResultsJson(race.Results);
+        app.Script.Enqueue(() => FakeApp.Json(HttpStatusCode.BadRequest, """{"error":"bad"}"""));
+        var http = new HttpClient(app);
+        var output = new StringWriter();
+
+        var report = await new Verifier(http, Url, new EventSender(http, Url, 3, _ => TimeSpan.Zero), output).RunAsync(s);
+
+        Assert.Equal(0, report.Mismatches);
+        Assert.Equal(1, report.RejectedEvents);
+        Assert.False(report.Ok);
+        Assert.Contains("ERROR event rejected with 400", output.ToString());
+        Assert.Contains("1 event(s) rejected", output.ToString());
+        Assert.Equal(1, Cli.ExitCode([report]));
+        Assert.Equal(0, Cli.ExitCode([report with { RejectedEvents = 0 }]));
+        Assert.Equal(2, Cli.ExitCode([report with { DeliveryFailed = true }]));
+    }
+
+    [Fact]
     public async Task Cli_verify_exit_codes()
     {
         // generate → file → load: the CLI file path is the same as the reviewer's
@@ -161,6 +183,28 @@ public class HttpTests
         Assert.Equal(3, r2.LoadNextRace());
         Assert.Equal(expected, app.Posted.ToArray());   // race 3 continued exactly where race 2 ended
         Assert.Contains("resuming at race 3", log.ToString());
+    }
+
+    [Fact]
+    public async Task Live_log_points_the_reader_to_the_audit_of_every_race_with_a_rewound_finish()
+    {
+        var world = WorldConfig.ForVerify(11) with { Namespace = "live11", Cheating = true, CheatLoft = 2 };
+        var season = new Season(world);
+        var days = Enumerable.Range(0, 10).Select(_ => season.Next()).ToList();
+        var cheatedRaces = days.Where(d => d.Truth.Faults.CheatedArrivals > 0).Select(d => d.Truth.RaceId).ToList();
+        Assert.NotEmpty(cheatedRaces);
+
+        var app = new FakeApp();   // no results registered: the pointer must not depend on GET /results succeeding
+        var log = new StringWriter();
+        string state = Directory.CreateTempSubdirectory().FullName;
+        await new LiveRunner(new HttpClient(app), new LiveOptions(Url, world, state, TimeSpan.Zero, MaxRaces: days.Count), log,
+            (_, _) => Task.CompletedTask).RunAsync(CancellationToken.None);
+
+        string text = log.ToString();
+        Assert.Contains("cheating loft=live11-loft-02 (rewinds its clock", text);
+        Assert.Contains("GET /races/{race_id}/audit", text);
+        foreach (var id in cheatedRaces) Assert.Contains($"see {Url}/races/{id}/audit", text);
+        foreach (var id in days.Select(d => d.Truth.RaceId).Except(cheatedRaces)) Assert.DoesNotContain($"races/{id}/audit", text);
     }
 }
 

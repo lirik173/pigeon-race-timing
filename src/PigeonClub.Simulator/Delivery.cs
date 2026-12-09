@@ -57,26 +57,47 @@ public static class Delivery
             .Select(TimerEvent));
         var late = r.Replacements.Where(x => x.Policy == ReportPolicy.Late).Select(RingReplaced).ToList();
 
-        if (rng.Chance(70)) { rng.Shuffle(head); f.Shuffled = true; }
+        if (rng.Chance(ShufflePct)) { rng.Shuffle(head); f.Shuffled = true; }
         var list = head.Concat(late).ToList();
 
         var timers = r.TimerRecords.Select(t => t.TimerId).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
-        if (timers.Count > 0 && rng.Chance(40))
+        if (timers.Count > 0 && rng.Chance(SilentTimerPct))
         {
             string silent = rng.Pick(timers);
             f.SilentTimer = silent;
-            var held = list.Where(e => (string?)e["timer_id"] == silent).ToList();
-            list = list.Where(e => (string?)e["timer_id"] != silent).Concat(held).ToList();
+            list = DeliveryFaults.HoldBack(list, silent);
         }
 
+        DeliveryFaults.InjectDuplicates(list, rng, DuplicatePct, () => f.Duplicates++);
+        return list;
+    }
+
+    private const int ShufflePct = 70, SilentTimerPct = 40, DuplicatePct = 8;
+}
+
+/// <summary>Delivery faults shared by generated races and verify-mode chaos.</summary>
+public static class DeliveryFaults
+{
+    /// <summary>The timer goes silent: its events keep their relative order but are sent after everything else.</summary>
+    public static List<JsonObject> HoldBack(List<JsonObject> list, string timerId)
+    {
+        var held = list.Where(e => e["timer_id"]?.ToString() == timerId).ToList();
+        return list.Where(e => e["timer_id"]?.ToString() != timerId).Concat(held).ToList();
+    }
+
+    /// <summary>
+    /// Retries: each event (as listed before any copy is added) is, with the given chance, sent again at a random
+    /// later position. Draws Chance then Next per event, so the rng sequence is part of the generated stream.
+    /// </summary>
+    public static void InjectDuplicates(List<JsonObject> list, Rng rng, int percent, Action? onDuplicate = null)
+    {
         foreach (var e in list.ToList())
         {
-            if (!rng.Chance(8)) continue;
+            if (!rng.Chance(percent)) continue;
             int pos = list.IndexOf(e);
             list.Insert(rng.Next(pos + 1, list.Count + 1), (JsonObject)e.DeepClone());
-            f.Duplicates++;
+            onDuplicate?.Invoke();
         }
-        return list;
     }
 }
 
@@ -91,20 +112,12 @@ public static class Chaos
         var rng = Rng.Create(seed, -2, 7);
         var list = events.Select(e => (JsonObject)e.DeepClone()).ToList();
         rng.Shuffle(list);
-        foreach (var e in list.ToList())
-        {
-            if (!rng.Chance(10)) continue;
-            int pos = list.IndexOf(e);
-            list.Insert(rng.Next(pos + 1, list.Count + 1), (JsonObject)e.DeepClone());
-        }
+        DeliveryFaults.InjectDuplicates(list, rng, DuplicatePct);
         var timers = list.Select(e => e["timer_id"]?.ToString()).Where(t => t is not null).Distinct()
             .OrderBy(t => t, StringComparer.Ordinal).ToList();
-        if (timers.Count > 0)
-        {
-            string silent = rng.Pick(timers)!;
-            var held = list.Where(e => e["timer_id"]?.ToString() == silent).ToList();
-            list = list.Where(e => e["timer_id"]?.ToString() != silent).Concat(held).ToList();
-        }
+        if (timers.Count > 0) list = DeliveryFaults.HoldBack(list, rng.Pick(timers)!);
         return list;
     }
+
+    private const int DuplicatePct = 10;
 }

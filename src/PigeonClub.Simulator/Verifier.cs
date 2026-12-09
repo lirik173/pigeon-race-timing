@@ -3,9 +3,13 @@ using System.Text.Json.Nodes;
 
 namespace PigeonClub.Simulator;
 
-public sealed record VerifyReport(string Scenario, int Races, int Mismatches, bool DeliveryFailed)
+/// <param name="RejectedEvents">
+/// Events the app answered with a final non-2xx (4xx). Every generated or scenario event is valid protocol, so a
+/// rejection is a failure, not a warning: the examiner's checker would see a missing event too.
+/// </param>
+public sealed record VerifyReport(string Scenario, int Races, int Mismatches, int RejectedEvents, bool DeliveryFailed)
 {
-    public bool Ok => Mismatches == 0 && !DeliveryFailed;
+    public bool Ok => Mismatches == 0 && RejectedEvents == 0 && !DeliveryFailed;
 }
 
 /// <summary>Posts a scenario's events, GETs results for every expected race, prints a diff per race.</summary>
@@ -27,7 +31,7 @@ public sealed class Verifier(HttpClient http, string baseUrl, EventSender sender
                     if (r.Body.Contains("duplicate", StringComparison.OrdinalIgnoreCase)) duplicates++;
                     break;
                 case PostOutcome.Rejected:
-                    if (rejected++ < 5) output.WriteLine($"  WARN event rejected with {r.StatusCode}: {EventSender.Trim(r.Body)} :: {ev.ToJsonString()}");
+                    if (rejected++ < 5) output.WriteLine($"  ERROR event rejected with {r.StatusCode}: {EventSender.Trim(r.Body)} :: {ev.ToJsonString()}");
                     break;
                 default:
                     if (failed++ < 5) output.WriteLine($"  ERROR event not delivered after {r.Attempts} attempts (last status {r.StatusCode}): {ev.ToJsonString()}");
@@ -43,10 +47,11 @@ public sealed class Verifier(HttpClient http, string baseUrl, EventSender sender
             if (!ok) mismatches++;
             foreach (var l in lines) output.WriteLine(l);
         }
-        var report = new VerifyReport(s.Name, s.Expected.Count, mismatches, failed > 0);
+        var report = new VerifyReport(s.Name, s.Expected.Count, mismatches, rejected, failed > 0);
         output.WriteLine(report.Ok
             ? $"  PASS {s.Name}: {s.Expected.Count} race(s) match"
-            : $"  FAIL {s.Name}: {mismatches} of {s.Expected.Count} race(s) differ{(failed > 0 ? ", some events undeliverable" : "")}");
+            : $"  FAIL {s.Name}: {mismatches} of {s.Expected.Count} race(s) differ" +
+              $"{(rejected > 0 ? $", {rejected} event(s) rejected" : "")}{(failed > 0 ? ", some events undeliverable" : "")}");
         return report;
     }
 
@@ -73,9 +78,7 @@ public sealed class Verifier(HttpClient http, string baseUrl, EventSender sender
         }
 
         var exp = race.Results;
-        bool same = exp.Count == actual.Count &&
-                    exp.Zip(actual).All(p => p.First.Ring == p.Second.Ring && p.First.SpeedMPerMin == p.Second.SpeedMPerMin);
-        if (same)
+        if (SameResults(exp, actual))
         {
             lines.Add($"  race {race.RaceId}: OK ({exp.Count} bird(s))");
             return (true, lines);
@@ -95,6 +98,10 @@ public sealed class Verifier(HttpClient http, string baseUrl, EventSender sender
         if (extra.Count > 0) lines.Add($"      not expected:   {string.Join(", ", extra)}");
         return (false, lines);
     }
+
+    /// <summary>Same birds in the same order with the same speeds (decimal equality: 1099.2 == 1099.20).</summary>
+    public static bool SameResults(IReadOnlyList<ExpectedResult> expected, IReadOnlyList<ExpectedResult> actual) =>
+        expected.SequenceEqual(actual);
 
     private static string Fmt(decimal d) => d.ToString("0.00", CultureInfo.InvariantCulture);
 

@@ -4,7 +4,7 @@
   "events": [
     {
       "type": "race",
-      "race_id": "ADV-AMB-03",
+      "race_id": "ADV-AMB-03-v2",
       "release_at": "2026-07-03T06:00:00Z",
       "entries": [
         {
@@ -26,50 +26,50 @@
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 1,
-      "race_id": "ADV-AMB-03",
+      "race_id": "ADV-AMB-03-v2",
       "ring": "UA-26-2301",
       "clock": "2026-07-03T07:20:00Z"
     },
     {
       "type": "power_on",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 2,
       "clock": "2000-01-01T00:00:00Z"
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 3,
-      "race_id": "ADV-AMB-03",
+      "race_id": "ADV-AMB-03-v2",
       "ring": "UA-26-2302",
       "clock": "2000-01-01T01:00:00Z"
     },
     {
       "type": "power_on",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 4,
       "clock": "2000-01-01T00:00:00Z"
     },
     {
       "type": "clock_check",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 5,
       "clock": "2000-01-01T00:30:00Z",
       "true_time": "2026-07-03T08:30:00Z"
     },
     {
       "type": "arrival",
-      "timer_id": "TMR-X",
+      "timer_id": "TMR-AMB03-X",
       "seq": 6,
-      "race_id": "ADV-AMB-03",
+      "race_id": "ADV-AMB-03-v2",
       "ring": "UA-26-2303",
       "clock": "2000-01-01T00:40:00Z"
     }
   ],
   "expected": {
-    "ADV-AMB-03": [
+    "ADV-AMB-03-v2": [
       {
         "ring": "UA-26-2301",
         "speed_m_per_min": 1250.0

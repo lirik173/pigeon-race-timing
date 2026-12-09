@@ -69,6 +69,7 @@ public class GeneratorTests
         Assert.True(f.Sum(x => x.PreReleaseEntries) > 0, "pre-release entries");
         Assert.True(f.Sum(x => x.ReEntries) > 0, "re-entries");
         Assert.True(f.Sum(x => x.NotEnteredArrivals) > 0, "un-entered birds");
+        Assert.True(f.Sum(x => x.ForeignLoftVisits) > 0, "foreign-loft visits");
         Assert.True(f.Sum(x => x.LostBirds) > 0, "birds that never arrive");
         Assert.True(f.Sum(x => x.ReplacementsInTime) > 0, "ring replacement reported in time");
         Assert.True(f.Sum(x => x.ReplacementsLate) > 0, "ring replacement reported late");
@@ -94,6 +95,37 @@ public class GeneratorTests
             foreach (var late in d.Truth.Replacements.Where(r => r.Policy == ReportPolicy.Late))
                 Assert.True(keys.IndexOf(Delivery.RingReplaced(late).ToJsonString()) > lastOtherFirstCopy);
         }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(42)]
+    [InlineData(2026)]
+    public void Foreign_loft_visit_precedes_the_home_finish_and_expected_uses_the_home_arrival(int seed)
+    {
+        Gen(seed, N, out var days);
+        int counted = 0;
+        foreach (var d in days)
+        {
+            var visits = d.Truth.TimerRecords.Where(r => r.Cause == Cause.ForeignVisit).ToList();
+            Assert.Equal(d.Truth.Faults.ForeignLoftVisits, visits.Count);
+            foreach (var v in visits)
+            {
+                var entry = d.Truth.Entries.Single(e => e.WornRing == v.Ring);
+                Assert.NotEqual(entry.LoftId, v.TimerId);                 // another loft's timer
+                Assert.Equal(d.Truth.RaceId, v.RaceId);                   // recorded with the race id
+                Assert.True(v.TrueTime > d.Truth.ReleaseAt, "visit after release");
+                Assert.True(v.TrueTime < entry.FirstArrivalTrueTime, "visit before the home finish");
+                if (!entry.RingLinkReported || !entry.ClockRecoverable) continue;
+                long distance = d.Truth.DistancesM.Single(kv => kv.Key == entry.LoftId).Value;
+                var expected = d.Expected.Single(r => r.Ring == entry.EntryRing).SpeedMPerMin;
+                Assert.Equal(Speed.MetresPerMinute(distance, entry.FirstArrivalTrueTime!.Value - d.Truth.ReleaseAt), expected);
+                Assert.True(Speed.MetresPerMinute(distance, v.TrueTime - d.Truth.ReleaseAt) > expected,
+                    "counting the visit would publish a faster, wrong speed");
+                counted++;
+            }
+        }
+        Assert.True(counted > 0);
     }
 
     [Fact]

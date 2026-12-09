@@ -22,6 +22,7 @@ public enum Cause
     PreRelease,     // entered bird walked into its loft before release (before basketing)
     ReEntry,        // entered bird went out and came back after its finish
     NotEntered,     // bird of the club that is not in this race
+    ForeignVisit,   // entered bird walked into another loft before reaching home: not a finish (SPEC §4.3)
     Outage,         // power came back after an outage: clock reset, power_on sent
     JudgeCheck,     // judge read the clock (does not set it)
 }
@@ -67,6 +68,7 @@ public sealed class FaultLog
     public int PreReleaseEntries;
     public int ReEntries;
     public int NotEnteredArrivals;
+    public int ForeignLoftVisits;
     public int LostBirds;
     public int ReplacementsInTime;
     public int ReplacementsLate;
@@ -78,7 +80,7 @@ public sealed class FaultLog
 
     public override string ToString() =>
         $"dup={Duplicates} shuffled={Shuffled} silent={SilentTimer ?? "-"} outages={Outages} doubleOutage={DoubleOutageTimers} " +
-        $"factoryReset={FactoryResets} preRelease={PreReleaseEntries} reEntry={ReEntries} notEntered={NotEnteredArrivals} " +
+        $"factoryReset={FactoryResets} preRelease={PreReleaseEntries} reEntry={ReEntries} notEntered={NotEnteredArrivals} foreignVisit={ForeignLoftVisits} " +
         $"lost={LostBirds} ringInTime={ReplacementsInTime} ringLate={ReplacementsLate} ringNever={ReplacementsNever} " +
         $"chains={ReplacementChains} roundingTrap={RoundingTraps} decimalTrap={DecimalTraps} cheated={CheatedArrivals}";
 }

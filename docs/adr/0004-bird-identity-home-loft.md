@@ -35,3 +35,8 @@ timer, the timer cannot be linked to the loft, and arrivals at any timer count.
 - An unregistered ring replacement makes the bird invisible. The audit gives the hint `UNKNOWN_RING_AT_LOFT` if
   an unentered ring flew into a loft whose entered bird did not arrive.
 - The audit shows for each entry whether the home timer is known (`home_timer_known`).
+- Tests: `ResultRuleTests` (`Rule_4_2_…`, `Rule_4_3_…`, among them
+  `Rule_4_3_home_loft_is_decided_per_entry_timers_L1_and_T2_both_ranked`),
+  `RobustnessTests.Audit_reports_home_timer_known_per_entry_and_the_store_supplies_loft_named_timers`,
+  `ProtocolTests.Late_ring_replacement_changes_results_retroactively`; in the simulator, timer ids equal loft ids and
+  some birds visit a foreign loft before their own (`GeneratorTests.Foreign_loft_visit_precedes_the_home_finish_and_expected_uses_the_home_arrival`).

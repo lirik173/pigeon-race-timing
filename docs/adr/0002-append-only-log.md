@@ -28,6 +28,9 @@ change the meaning of earlier events retroactively: a late check determines the 
 - The result does not depend on order or duplicates by construction; this is checked by
   `OrderIndependenceTests.Any_permutation_and_duplication_gives_identical_report`.
 - The rules are tested without a database or HTTP.
-- Every read recomputes the report. For a village club this is cheap (red team: 20 000 arrivals, `GET results`
-  for 2000 rows in 0.27–0.34 s). `GET /races` recomputes the report for every race; this is the scale limit.
+- Every read recomputes the report. For a village club this is cheap (red team, on the code before the fix round:
+  20 000 arrivals, `GET results` for 2000 rows in 0.27–0.34 s). `GET /races` recomputes the report for every listed
+  race (100 by default, `?limit=` up to 1000); this is the scale limit.
 - An event sent by mistake cannot be corrected through the API (the first version wins).
+- The PostgreSQL implementation of this log is covered only by `scripts/e2e.sh`; the `dotnet test` suites use the
+  in-memory implementation of the same interface.

@@ -24,8 +24,10 @@ Three independent sources of the "correct answer", plus reviews:
    (`docs/reviews/redteam-report.md`), an architecture review (`docs/reviews/architecture-review.md`), and also
    a cross-model review in a separate session.
 
-All three checks are run by two scripts: `scripts/test.sh` (unit tests and in-memory scenarios) and
-`scripts/e2e.sh` (real stack, `verify --generate` with and without chaos, `verify --dir tests/scenarios`, restart).
+The oracle and the scenarios are run by two scripts: `scripts/test.sh` (all test projects: Domain 70, Api 72 including
+every scenario file against an in-memory store, Simulator 44 including hand-checked oracle races; all passing at the
+final commit) and `scripts/e2e.sh` (real stack with PostgreSQL, `verify --generate` with and without chaos,
+`verify --dir tests/scenarios`, restart). The reviews are documents, not scripts.
 
 ## Alternatives
 

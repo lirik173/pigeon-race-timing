@@ -40,8 +40,10 @@ flowchart LR
 ```
 
 Dependency direction: `Api → Domain`. Domain references nothing (`PigeonClub.Domain.csproj` has no
-references) and knows nothing about HTTP, JSON, SQL or the clock. `IEventStore` belongs to Api: its only consumer is
-`ReportService`. The simulator references neither Domain nor Api; it talks to the application only over HTTP.
+references) and knows nothing about HTTP, JSON, SQL or the clock. `IEventStore` belongs to Api, with two
+implementations (`PostgresEventStore` for compose, `InMemoryEventStore` for tests); its consumers are the endpoints in
+`Program.cs` (`POST /events`, `GET /health`), `ReportService` (reads) and `StoreInitializer` (schema at start-up). The
+simulator references neither Domain nor Api; it talks to the application only over HTTP.
 
 ## 2. Flows
 
@@ -71,7 +73,9 @@ sequenceDiagram
 ```
 
 Keys: timer events `(timer_id, seq)`, `race` `race_id`, `ring_replaced` `(old_ring, new_ring)` (SPEC §3).
-If the response is not `2xx`, the sender retries; the retry is safe because receiving is idempotent.
+If the response is not `2xx`, the sender retries; the retry is safe because receiving is idempotent. If PostgreSQL is
+down or restarting, a request whose store call fails is answered `503` with `Retry-After: 2` instead of `500`
+(`StoreUnavailable.cs`); `GET /health` reports the same state as `503 {"status":"db_unavailable"}`.
 
 ### (b) Reading results
 
@@ -141,19 +145,19 @@ sequenceDiagram
 
 | Boundary | What crosses it | Why we trust it | Why we do NOT trust it | How it is enforced | Where it is checked |
 |---|---|---|---|---|---|
-| Timer → API | HTTP request bytes with JSON | Nothing except the protocol format | Arbitrary sizes, values, encodings; duplicates; the sender retries non-`2xx` forever. Nothing authenticates the timer; this is a limitation | Liberal but precise parsing: `400` with a reason for bad input; numbers too large give `400`; idempotent receiving; out-of-range values during computation give an unknown time and a finding (SPEC §3, §4.0) | `ProtocolTests` (`Garbage_is_400_with_reason`, `Liberal_inputs_are_accepted`, `Concurrent_duplicate_posts_never_fail`); `docs/reviews/redteam-report.md` |
-| Judge → `clock_check.true_time` | The correct time for a segment | The only source of true time after an outage | A forged check (for example, from the timer itself after an invented `power_on`) will shift all arrivals of the segment; the protocol cannot tell it from a real one | A check affects only its own segment; segment 0 is not corrected; contradictory checks give `CHECK_MISMATCH`, `PRE_OUTAGE_DEVIATION`. A forgery with consistent values cannot be caught (ADR 0005) | `ClockCorrectionRuleTests`, `FindingTests` |
+| Timer → API | HTTP request bytes with JSON | Nothing except the protocol format | Arbitrary sizes, values, encodings; duplicates; the sender retries non-`2xx` forever. Nothing authenticates the timer; this is a limitation | Liberal but precise parsing: `400` with a reason for bad input; numbers too large, NUL characters and invalid Unicode give `400`; idempotent receiving; out-of-range values during computation give an unknown time and a finding (SPEC §3, §4.0) | `ProtocolTests` (`Garbage_is_400_with_reason`, `Liberal_inputs_are_accepted`, `Concurrent_duplicate_posts_never_fail`); `RobustnessTests` (`Nul_or_lone_surrogate_in_a_stored_string_is_400_not_500`, `Rule_4_0_poisoned_timer_and_absurd_distance_never_make_results_audit_or_races_5xx`); `TotalityTests`; `docs/reviews/redteam-report.md` |
+| Judge → `clock_check.true_time` | The correct time for a segment | The only source of true time after an outage | A forged check (for example, from the timer itself after an invented `power_on`) will shift all arrivals of the segment; the protocol cannot tell it from a real one | A check affects only its own segment; segment 0 is not corrected; contradictory checks give `CHECK_MISMATCH`, `PRE_OUTAGE_DEVIATION`. A forgery with consistent values cannot be caught (ADR 0005) | `ClockCorrectionRuleTests` (`Rule_4_1_check_from_another_segment_is_not_used`, `Rule_4_1_segment0_offset_is_always_zero_even_with_a_deviating_check`), `FindingTests` (`Finding_CHECK_MISMATCH_…`, `Finding_PRE_OUTAGE_DEVIATION_…`) |
 | Club → `race` event | Entries, distances, `release_at` | The club owns the race rules | A repeated event with different content | The first version wins; the conflict is recorded and shown as `CONFLICTING_DUPLICATE` | `ProtocolTests.Conflicting_duplicate_is_2xx_first_write_wins_and_is_audited` |
 | Owner → `ring_replaced` | The link between the old and the new ring | Only the owner knows about the replacement | May arrive late or never; may create an ambiguity | Components with no order in time; an ambiguity means the arrival is ignored with a finding; an unregistered replacement gives the hint `UNKNOWN_RING_AT_LOFT` | `ResultRuleTests` (`Rule_4_2_…`), `ProtocolTests.Late_ring_replacement_changes_results_retroactively` |
-| API → PostgreSQL | SQL queries | The database is the only store | Values from the network | Only parameterised SQL (Npgsql `@parameters`); deduplication is done by unique keys, not by "check, then insert" | No test; `scripts/e2e.sh` (real stack); manual check in `docs/reviews/code-review.md` (parallel POSTs) |
-| Event values → HTML page | Rings, ids, finding messages | — | Any string from the network | The page inserts data only as text (`textContent`), with no external scripts | `UiTests.Root_serves_the_dependency_free_audit_page` (no external scripts); the test does not check insertion as text |
-| Simulator and oracle ↔ application | Protocol events, `/results` responses | — | The oracle must not repeat the application's mistakes | The simulator does not reference Domain; the expected values are derived from the world's truth (SPEC §2, §7) | `PigeonClub.Simulator.csproj` with no project references; `OracleHandCheckedTests`; `scripts/e2e.sh` |
+| API → PostgreSQL | SQL queries | The database is the only store | Values from the network | Only parameterised SQL (Npgsql `@parameters`); deduplication is done by unique keys, not by "check, then insert"; an outage gives `503` + `Retry-After` | No automated test against PostgreSQL except `scripts/e2e.sh` (real stack); manual check in `docs/reviews/code-review.md` (parallel POSTs). The `503` mapping is tested with a failing store: `RobustnessTests.Db_unavailable_is_503_with_retry_after_not_a_bare_500` |
+| Event values → HTML page | Rings, ids, finding messages | — | Any string from the network | The page inserts data only as text (`textContent`), with no external scripts | `UiTests.Root_serves_the_dependency_free_audit_page` (no external scripts, links or `https://` URLs); no test checks insertion as text (code reading only: `index.html` builds the DOM through `textContent`) |
+| Simulator and oracle ↔ application | Protocol events, `/results` responses | — | The oracle must not repeat the application's mistakes | The simulator does not reference Domain; the expected values are derived from the world's truth (SPEC §2, §7) | `PigeonClub.Simulator.csproj` with no project references (not enforced by a test); `OracleHandCheckedTests`; `scripts/e2e.sh` |
 | AI agents ↔ repository | File changes | Agents work from a brief | An agent may step outside its role or report something unverified | Each role owns its own paths; agents do not commit; the orchestrator re-runs the tests itself before committing (`AGENTS.md` §2, §3, §9) | `docs/AI_WORKFLOW.md`; commit history |
 
 ## 4. Invariants
 
-1. The event log is append-only: no stored event is updated or deleted (SPEC §3). No test;
-   `scripts/e2e.sh` checks that responses do not change after `down`/`up`.
+1. The event log is append-only: no stored event is updated or deleted (SPEC §3). No unit test; the store code has
+   no `UPDATE` or `DELETE`, and `scripts/e2e.sh` checks that responses do not change after `down`/`up`.
 2. A result is a pure function of the set of stored events: any permutation and duplication of events gives the same
    response (SPEC §3). `OrderIndependenceTests.Any_permutation_and_duplication_gives_identical_report`,
    `ClockCorrectionRuleTests.Rule_4_1_order_is_by_seq_not_by_input_order`, `verify --chaos` in `scripts/e2e.sh`.
@@ -163,10 +167,19 @@ sequenceDiagram
 4. A stored event never changes: the first version wins, a retry with different content is recorded as a conflict
    (SPEC §3, §5). `ProtocolTests.Conflicting_duplicate_is_2xx_first_write_wins_and_is_audited`,
    `FindingTests.Finding_CONFLICTING_DUPLICATE_for_timer_of_this_race_and_for_the_race_itself`.
-5. No accepted input can make `/results`, `/audit` or `/races` respond with `5xx` (SPEC §4.0). No test.
-6. A bird is published only when its finish time is known and no earlier candidate with an unknown time remains
-   (SPEC §4.1, §4.4). `ClockCorrectionRuleTests.Rule_4_1_power_on_starts_new_segment_and_arrival_is_pending_until_a_check_arrives`,
-   `amb-03-unchecked-segment.json`; there is no test for the guard against publishing on a re-entry.
+5. No accepted input can make `/results`, `/audit` or `/races` respond with `5xx` (SPEC §4.0); a database outage is
+   `503`, not a computation error.
+   `TotalityTests.Rule_4_0_compute_is_total_over_extreme_timestamps_distances_and_seqs` (and the other
+   `TotalityTests.Rule_4_0_…`),
+   `RobustnessTests.Rule_4_0_poisoned_timer_and_absurd_distance_never_make_results_audit_or_races_5xx` (in-memory
+   store). The inputs are chosen cases, not an exhaustive proof.
+6. A bird is published only when its finish time is known and no candidate with an unknown time can still be its real
+   first entry (SPEC §4.1, §4.4).
+   `ClockCorrectionRuleTests.Rule_4_1_power_on_starts_new_segment_and_arrival_is_pending_until_a_check_arrives`,
+   `ResultRuleTests.Rule_4_4_pending_guard_…` (five tests: unchecked first entry with a checked re-entry stays
+   pending; the guard releases when the `power_on` opening the finish segment is at or before release, when the check
+   arrives, and for a higher-`seq` unknown candidate; an unknown candidate on another timer keeps the bird pending),
+   `amb-03-unchecked-segment.json`.
 7. The finish is strictly after `release_at` (SPEC §4.4).
    `ResultRuleTests.Rule_4_4_arrivals_at_or_before_release_are_ignored_and_first_after_release_wins`,
    `amb-04-arrival-at-release-instant.json`.
@@ -177,11 +190,21 @@ sequenceDiagram
 9. Audit reports do not change results: `/results` is a projection of the same report (SPEC §5).
    `FindingTests.Findings_do_not_change_results`.
 10. An unknown race gives `404`, a known race with no finishers gives `200 []` (SPEC §4.6). `ProtocolTests.Unknown_race_is_404`,
-    `ProtocolTests.Known_race_with_no_finishers_is_200_empty_array`.
+    `ProtocolTests.Known_race_with_no_finishers_is_200_empty_array`; a stored race id containing `/` stays readable:
+    `RobustnessTests.Race_id_with_a_slash_is_retrievable_encoded_or_raw_and_suffix_routing_stays_correct`.
 11. Domain has no I/O, no clock and no static state (`AGENTS.md` §5, §8). No test; `PigeonClub.Domain.csproj`
     has no package or project references.
 12. The simulator does not reference Domain (SPEC §2). No test; `PigeonClub.Simulator.csproj` has no project
     references.
-13. All scenario files can be sent into one database: ids are unique across files (SPEC §6).
+13. Each entry's home timer is decided separately: an entry counts only arrivals at a timer named like its loft if
+    such a timer exists anywhere in the store, otherwise arrivals at any timer (SPEC §4.3).
+    `ResultRuleTests.Rule_4_3_home_loft_is_decided_per_entry_timers_L1_and_T2_both_ranked`,
+    `ResultRuleTests.Rule_4_3_home_timer_is_known_from_any_event_type_of_any_race`,
+    `RobustnessTests.Audit_reports_home_timer_known_per_entry_and_the_store_supplies_loft_named_timers`.
+14. All scenario files can be sent into one database: ids are unique across files (SPEC §6).
     `ScenarioCompositionTests.Scenario_files_use_globally_unique_timer_ids_rings_and_race_ids`,
-    `ScenarioCompositionTests.All_scenario_files_pass_against_one_shared_app_instance`.
+    `ScenarioCompositionTests.All_scenario_files_pass_against_one_shared_app_instance`. The scenario harness itself
+    requires `2xx` for every event (`ScenarioTests`) and compares speeds exactly as two-decimal numbers, checked by
+    `ScenarioResultsTests`
+    (`Unrounded_speed_never_matches`, `Equal_json_numbers_match_regardless_of_trailing_zeros`,
+    `Different_order_or_missing_bird_does_not_match`).

@@ -191,7 +191,7 @@ public class HttpTests
         var world = WorldConfig.ForVerify(11) with { Namespace = "live11", Cheating = true, CheatLoft = 2 };
         var season = new Season(world);
         var days = Enumerable.Range(0, 10).Select(_ => season.Next()).ToList();
-        var cheatedRaces = days.Where(d => d.Truth.Faults.CheatedArrivals > 0).Select(d => d.Truth.RaceId).ToList();
+        var cheatedRaces = days.Where(d => d.Truth.Faults.CheatVariant is not null).Select(d => d.Truth.RaceId).ToList();
         Assert.NotEmpty(cheatedRaces);
 
         var app = new FakeApp();   // no results registered: the pointer must not depend on GET /results succeeding
@@ -201,7 +201,9 @@ public class HttpTests
             (_, _) => Task.CompletedTask).RunAsync(CancellationToken.None);
 
         string text = log.ToString();
-        Assert.Contains("cheating loft=live11-loft-02 (rewinds its clock", text);
+        Assert.Contains("cheating loft=live11-loft-02 (each race day it either sets its timer clock back", text);
+        Assert.Contains("PRE_OUTAGE_DEVIATION or CHECK_MISMATCH", text);
+        Assert.Contains("CLOCK_REGRESSION", text);
         Assert.Contains("GET /races/{race_id}/audit", text);
         foreach (var id in cheatedRaces) Assert.Contains($"see {Url}/races/{id}/audit", text);
         foreach (var id in days.Select(d => d.Truth.RaceId).Except(cheatedRaces)) Assert.DoesNotContain($"races/{id}/audit", text);

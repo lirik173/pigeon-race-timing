@@ -52,6 +52,18 @@ public sealed class Season
     private const int ForeignVisitPct = 15;
     private const int ForeignVisitMinLeadSeconds = 60, ForeignVisitMaxLeadSeconds = 30 * 60;
 
+    // live-mode cheating loft (see CheatPlan)
+    private const int CheatStream = 3;
+    private const int CheatSetBackPct = 50;
+    private const int SetBackMinMinutes = 3, SetBackMaxMinutes = 15;
+    private const int SetBackMinLeadSeconds = 60, SetBackMaxLeadSeconds = 30 * 60;
+    private const int BasketingCheckMinSecondsBeforeRelease = 30 * 60, BasketingCheckMaxSecondsBeforeRelease = 120 * 60;
+    private const int ClockOpeningMinSecondsAfterLastFinish = 10 * 60, ClockOpeningMaxSecondsAfterLastFinish = 60 * 60;
+    private const int PowerOnClearanceSeconds = 600;
+    private const int MaxRewindSeconds = 15 * 60, RewindMarginMaxSeconds = 120;
+    // a value the old cheat model drew for every finish; still drawn so honest streams keep their bytes
+    private const int LegacyRewindDrawMin = 120, LegacyRewindDrawMax = 360;
+
     private sealed class Timer
     {
         public long NextSeq = 1;
@@ -110,9 +122,48 @@ public sealed class Season
             _phys[l].Add(new Phys { Instant = t, Kind = kind, Cause = cause, Bird = b });
 
         public IEnumerable<Phys> InTrueOrder(Loft l) => _phys[l].OrderBy(p => p.Instant);
+
+        public bool HasPowerOnBetween(Loft l, long from, long to) =>
+            _phys[l].Any(p => p.Kind == TimerEventKind.PowerOn && p.Instant >= from && p.Instant <= to);
     }
 
     private sealed record RoundingTrap(Bird Bird, long Seconds);
+
+    /// <summary>
+    /// How the cheating loft falsifies its timer on one race day (live mode only; truth is never touched — it is what
+    /// really happened, and the cheat only changes the clock values the timer emits). Two variants:
+    /// <list type="bullet">
+    /// <item>Set back: from an instant before its first own finish the timer clock runs N minutes behind (no
+    /// power_on). The judge checks the clock at basketing (honest) and at clock opening after the race (shows the
+    /// shift): in segment 0 that is PRE_OUTAGE_DEVIATION, in a later segment CHECK_MISMATCH against the basketing
+    /// check (SPEC §4.1, §5). The cheater sets the clock right again overnight, so each race day stands alone; a
+    /// power_on during the day also ends the shift (the reset clock no longer carries it).</item>
+    /// <item>Rewind: single finishes get a clock earlier than the previous event of the same segment
+    /// (CLOCK_REGRESSION). Only finishes with such an event at most 15 min before them are rewound.</item>
+    /// </list>
+    /// </summary>
+    private sealed class CheatPlan(Loft loft, long? setBackFrom, long setBackSeconds, IReadOnlyDictionary<Phys, long> rewinds)
+    {
+        private bool _clockReset;
+
+        public Loft Loft => loft;
+
+        public string Description => setBackFrom is null
+            ? $"rewound-{rewinds.Count}"
+            : $"set-back-{setBackSeconds / Minute}min";
+
+        /// <summary>Seconds the emitted clock lies behind the honest clock; call in seq order.</summary>
+        public long Falsification(Phys p)
+        {
+            long behind = 0;
+            if (setBackFrom is { } from && p.Instant >= from)
+            {
+                if (p.Kind == TimerEventKind.PowerOn) _clockReset = true;
+                else if (!_clockReset) behind += setBackSeconds;
+            }
+            return rewinds.TryGetValue(p, out long r) ? behind + r : behind;
+        }
+    }
 
     private readonly WorldConfig _cfg;
     private readonly List<Loft> _lofts = [];
@@ -172,8 +223,9 @@ public sealed class Season
         var firstArrival = PlanArrivals(rng, timeline, day, release, entered, enteredSet, flyers, flight, trap, f);
         PlanOutagesAndChecks(rng, timeline, day, release, firstArrival, f);
         PlanForeignLoftVisits(k, timeline, flyers, firstArrival, f);
+        var cheat = _cfg.Cheating ? PlanCheat(k, timeline, release, firstArrival, f) : null;
 
-        var (records, firstRecord) = EmitRecords(rng, timeline, raceId, enteredSet, f);
+        var (records, firstRecord) = EmitRecords(rng, timeline, raceId, cheat, f);
         var entryTruths = BuildEntryTruths(entered, replacements, lost, firstRecord);
 
         // the club learns the current ring by the next race (the owner writes it on the next entry form)
@@ -378,15 +430,77 @@ public sealed class Season
         }
     }
 
+    /// <summary>
+    /// Picks the cheating loft's variant for the day from a stream of its own (so honest streams are unaffected):
+    /// the preferred one if it can be caught, else the other; none if neither can (no own finish, or a power outage
+    /// between the judge's two checks and no finish to rewind).
+    /// </summary>
+    private CheatPlan? PlanCheat(int raceIndex, Timeline timeline, long release, IReadOnlyDictionary<Bird, long> firstArrival, FaultLog f)
+    {
+        var loft = _lofts.FirstOrDefault(l => l.Number == _cfg.CheatLoft);
+        if (loft is null) return null;
+        var ownFinishes = firstArrival.Where(kv => kv.Key.Home == loft).Select(kv => kv.Value).ToList();
+        if (ownFinishes.Count == 0) return null;
+
+        var rng = Rng.Create(_cfg.Seed, raceIndex, CheatStream);
+        var plan = rng.Chance(CheatSetBackPct)
+            ? TrySetBack(rng, timeline, loft, release, ownFinishes) ?? TryRewind(rng, timeline, loft)
+            : TryRewind(rng, timeline, loft) ?? TrySetBack(rng, timeline, loft, release, ownFinishes);
+        f.CheatVariant = plan?.Description;
+        return plan;
+    }
+
+    /// <summary>Set-back variant; adds the judge's basketing and clock-opening checks, which must share a segment.</summary>
+    private static CheatPlan? TrySetBack(Rng rng, Timeline timeline, Loft loft, long release, List<long> ownFinishes)
+    {
+        long basketing = release - rng.Next(BasketingCheckMinSecondsBeforeRelease, BasketingCheckMaxSecondsBeforeRelease + 1);
+        long opening = ownFinishes.Max() + rng.Next(ClockOpeningMinSecondsAfterLastFinish, ClockOpeningMaxSecondsAfterLastFinish + 1);
+        if (timeline.HasPowerOnBetween(loft, basketing - PowerOnClearanceSeconds, opening + PowerOnClearanceSeconds)) return null;
+
+        // after basketing (finishes are > 38 min after release, the lead is at most 30 min)
+        long from = ownFinishes.Min() - rng.Next(SetBackMinLeadSeconds, SetBackMaxLeadSeconds + 1);
+        long shift = rng.Next(SetBackMinMinutes, SetBackMaxMinutes + 1) * Minute;
+        timeline.Add(loft, timeline.Reserve(loft, basketing, -1), TimerEventKind.ClockCheck, Cause.JudgeCheck, null);
+        timeline.Add(loft, timeline.Reserve(loft, opening, +1), TimerEventKind.ClockCheck, Cause.JudgeCheck, null);
+        return new CheatPlan(loft, from, shift, new Dictionary<Phys, long>());
+    }
+
+    /// <summary>Rewind variant: each own finish whose previous same-segment event is close enough gets a clock
+    /// earlier than that event's (emitted) clock.</summary>
+    private static CheatPlan? TryRewind(Rng rng, Timeline timeline, Loft loft)
+    {
+        var rewinds = new Dictionary<Phys, long>();
+        Phys? previous = null;
+        long previousRewind = 0;
+        foreach (var p in timeline.InTrueOrder(loft))
+        {
+            if (p.Kind == TimerEventKind.PowerOn) { previous = null; continue; }   // a new segment starts
+            long rewind = 0;
+            if (p.Cause == Cause.FirstArrival && previous is not null)
+            {
+                long needed = p.Instant - previous.Instant + previousRewind + 1;
+                if (needed <= MaxRewindSeconds)
+                {
+                    rewind = needed + rng.Next(0, RewindMarginMaxSeconds + 1);
+                    rewinds[p] = rewind;
+                }
+            }
+            previous = p;
+            previousRewind = rewind;
+        }
+        return rewinds.Count > 0 ? new CheatPlan(loft, null, 0, rewinds) : null;
+    }
+
     /// <summary>What the timers emit: seq in true-time order, clock = true + delta of the current segment.</summary>
     private (List<TimerRecord> Records, Dictionary<Bird, TimerRecord> FirstRecord) EmitRecords(
-        Rng rng, Timeline timeline, string raceId, HashSet<Bird> enteredSet, FaultLog f)
+        Rng rng, Timeline timeline, string raceId, CheatPlan? cheat, FaultLog f)
     {
         var records = new List<TimerRecord>();
         var firstRecord = new Dictionary<Bird, TimerRecord>();
         foreach (var l in _lofts)
         {
             var timer = l.Timer;
+            var loftCheat = cheat?.Loft == l ? cheat : null;
             foreach (var p in timeline.InTrueOrder(l))
             {
                 long seq = timer.NextSeq++;
@@ -400,17 +514,12 @@ public sealed class Season
                 }
                 else clock = p.Instant + timer.Delta;
 
-                bool cheated = false;
-                if (p.Cause == Cause.FirstArrival)
-                {
-                    int rewind = rng.Next(120, 361);   // drawn always, so the stream is the same with cheating on/off
-                    if (_cfg.Cheating && l.Number == _cfg.CheatLoft && enteredSet.Contains(p.Bird!))
-                    {
-                        clock -= rewind;
-                        cheated = true;
-                        f.CheatedArrivals++;
-                    }
-                }
+                if (p.Cause == Cause.FirstArrival) rng.Next(LegacyRewindDrawMin, LegacyRewindDrawMax + 1);
+
+                long behind = loftCheat?.Falsification(p) ?? 0;
+                clock -= behind;
+                bool cheated = behind != 0;
+                if (cheated && p.Cause == Cause.FirstArrival) f.CheatedArrivals++;
 
                 if (p.Kind == TimerEventKind.ClockCheck) _checkedSegments.Add((l.Id, timer.Segment));
 

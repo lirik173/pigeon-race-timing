@@ -77,12 +77,16 @@ public sealed class FaultLog
     public int RoundingTraps;
     public int DecimalTraps;
     public int CheatedArrivals;
+    /// <summary>Live mode: how the cheating loft falsified its clock this day ("set-back-7min", "rewound-2"), or null.</summary>
+    public string? CheatVariant;
 
     public override string ToString() =>
         $"dup={Duplicates} shuffled={Shuffled} silent={SilentTimer ?? "-"} outages={Outages} doubleOutage={DoubleOutageTimers} " +
         $"factoryReset={FactoryResets} preRelease={PreReleaseEntries} reEntry={ReEntries} notEntered={NotEnteredArrivals} foreignVisit={ForeignLoftVisits} " +
         $"lost={LostBirds} ringInTime={ReplacementsInTime} ringLate={ReplacementsLate} ringNever={ReplacementsNever} " +
-        $"chains={ReplacementChains} roundingTrap={RoundingTraps} decimalTrap={DecimalTraps} cheated={CheatedArrivals}";
+        $"chains={ReplacementChains} roundingTrap={RoundingTraps} decimalTrap={DecimalTraps} cheated={CheatedArrivals}" +
+        // appended only when present, so honest (verify) scenario descriptions stay byte-identical
+        (CheatVariant is null ? "" : $" cheat={CheatVariant}");
 }
 
 public sealed record RaceTruth(

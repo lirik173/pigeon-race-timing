@@ -159,8 +159,9 @@ public class GeneratorTests
     }
 
     [Fact]
-    public void Live_cheating_loft_rewinds_only_its_own_finishes_and_keeps_truth()
+    public void Live_cheating_falsifies_only_the_cheating_timers_clocks_and_keeps_truth()
     {
+        const string cheater = "x-loft-02";
         var honest = new Season(WorldConfig.ForVerify(11) with { Namespace = "x" });
         var cheat = new Season(WorldConfig.ForVerify(11) with { Namespace = "x", Cheating = true, CheatLoft = 2 });
         int cheated = 0;
@@ -169,19 +170,84 @@ public class GeneratorTests
             var h = honest.Next();
             var c = cheat.Next();
             Assert.Equal(h.Expected, c.Expected);   // truth unchanged
-            foreach (var (hr, cr) in h.Truth.TimerRecords.Zip(c.Truth.TimerRecords))
-            {
-                Assert.Equal(hr.TrueTime, cr.TrueTime);
-                if (cr.Cheated)
-                {
-                    cheated++;
-                    Assert.Equal("x-loft-02", cr.TimerId);
-                    Assert.Equal(Cause.FirstArrival, cr.Cause);
-                    Assert.InRange(hr.Clock - cr.Clock, 120, 360);
-                }
-                else Assert.Equal(hr.Clock, cr.Clock);
-            }
+            Assert.Equal(h.Truth.TimerRecords.Where(r => r.TimerId != cheater), c.Truth.TimerRecords.Where(r => r.TimerId != cheater));
+
+            var hc = h.Truth.TimerRecords.Where(r => r.TimerId == cheater).ToList();
+            var cc = c.Truth.TimerRecords.Where(r => r.TimerId == cheater).ToList();
+            Assert.Subset(cc.Select(r => r.TrueTime).ToHashSet(), hc.Select(r => r.TrueTime).ToHashSet());
+            var added = cc.Where(r => !hc.Any(x => x.TrueTime == r.TrueTime)).ToList();
+            Assert.All(added, r => Assert.Equal(Cause.JudgeCheck, r.Cause));   // only the judge's checks are added
+            Assert.True(added.Count is 0 or 2);
+            Assert.True(added.Count == 0 || c.Truth.Faults.CheatVariant!.StartsWith("set-back", StringComparison.Ordinal));
+            Assert.All(c.Truth.TimerRecords.Where(r => r.Cheated), r => Assert.Equal(cheater, r.TimerId));
+            cheated += c.Truth.Faults.CheatedArrivals;
         }
         Assert.True(cheated > 0);
+    }
+
+    [Theory]
+    [InlineData(11, 2)]
+    [InlineData(2026, 3)]
+    [InlineData(42, 1)]
+    public void Every_live_cheat_leaves_in_the_event_stream_the_evidence_an_audit_rule_keys_on(int seed, int cheatLoft)
+    {
+        var season = new Season(WorldConfig.ForVerify(seed) with { Namespace = "x", Cheating = true, CheatLoft = cheatLoft });
+        string timer = $"x-loft-{cheatLoft:D2}";
+        var sent = new Dictionary<long, JsonObject>();   // the cheating timer's events so far, first copy per seq
+        int setBack = 0, rewound = 0;
+        for (int k = 0; k < N; k++)
+        {
+            var day = season.Next();
+            var today = new HashSet<long>();
+            foreach (var e in day.Events.Where(e => (string?)e["timer_id"] == timer))
+            {
+                long seq = (long)e["seq"]!;
+                sent.TryAdd(seq, e);
+                today.Add(seq);
+            }
+            string? variant = day.Truth.Faults.CheatVariant;
+            if (variant is null) continue;
+
+            var (regression, contradiction) = AuditEvidence(sent.Values, today);
+            if (variant.StartsWith("set-back", StringComparison.Ordinal))
+            {
+                setBack++;
+                Assert.True(contradiction, $"{day.Truth.RaceId} {variant}: no check contradicting segment 0 or another check");
+            }
+            else
+            {
+                rewound++;
+                Assert.True(regression, $"{day.Truth.RaceId} {variant}: no clock regression within a segment");
+            }
+        }
+        int cheatDays = setBack + rewound;
+        Assert.True(cheatDays >= N / 2, $"only {cheatDays} cheat days in {N}");
+        Assert.True(setBack * 4 >= cheatDays && rewound * 4 >= cheatDays, $"set-back {setBack}, rewound {rewound}: both variants must be common");
+    }
+
+    /// <summary>
+    /// Reads one timer's events as the audit rules of SPEC §5 do (segments from power_on by seq) and reports whether
+    /// an event sent today takes part in (a) a raw clock decrease within a segment (CLOCK_REGRESSION) or (b) a check
+    /// whose offset is non-zero in segment 0 (PRE_OUTAGE_DEVIATION) or differs by more than 1 s from another check
+    /// of its segment (CHECK_MISMATCH).
+    /// </summary>
+    private static (bool ClockRegression, bool CheckContradiction) AuditEvidence(IEnumerable<JsonObject> timerEvents, IReadOnlySet<long> today)
+    {
+        var rows = new List<(long Seq, int Segment, string Type, long Clock, long? TrueTime)>();
+        int segment = 0;
+        foreach (var e in timerEvents.OrderBy(e => (long)e["seq"]!))
+        {
+            string type = (string)e["type"]!;
+            if (type == "power_on") segment++;
+            long? trueTime = e["true_time"] is { } t ? Iso.Parse((string)t!) : null;
+            rows.Add(((long)e["seq"]!, segment, type, Iso.Parse((string)e["clock"]!), trueTime));
+        }
+        bool regression = rows.Zip(rows.Skip(1)).Any(p =>
+            p.First.Segment == p.Second.Segment && p.Second.Clock < p.First.Clock && today.Contains(p.Second.Seq));
+        var checks = rows.Where(r => r.Type == "clock_check").Select(r => (r.Seq, r.Segment, Offset: r.TrueTime!.Value - r.Clock)).ToList();
+        bool contradiction = checks.Where(c => today.Contains(c.Seq)).Any(c =>
+            (c.Segment == 0 && c.Offset != 0) ||
+            checks.Any(o => o.Segment == c.Segment && Math.Abs(o.Offset - c.Offset) > 1));
+        return (regression, contradiction);
     }
 }

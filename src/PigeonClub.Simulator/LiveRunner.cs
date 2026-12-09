@@ -84,7 +84,9 @@ public sealed class LiveRunner(HttpClient http, LiveOptions opt, TextWriter log,
 
     /// <summary>The cheater exists so the audit (SPEC §5) has something to show; say where to look.</summary>
     private string CheatingLoftDescription() => opt.World.Cheating
-        ? $"{opt.World.Namespace}-loft-{opt.World.CheatLoft:D2} (rewinds its clock for its own birds' finishes; " +
+        ? $"{opt.World.Namespace}-loft-{opt.World.CheatLoft:D2} (each race day it either sets its timer clock back " +
+          "minutes before its birds come home, exposed by the judge's after-race clock_check as PRE_OUTAGE_DEVIATION " +
+          "or CHECK_MISMATCH, or rewinds single finishes behind an earlier event, exposed as CLOCK_REGRESSION; " +
           "GET /races/{race_id}/audit shows the evidence)"
         : "none";
 
@@ -92,8 +94,9 @@ public sealed class LiveRunner(HttpClient http, LiveOptions opt, TextWriter log,
     {
         var t = day.Truth;
         log.WriteLine($"race {t.RaceId} (release {Iso.Format(t.ReleaseAt)}): {day.Events.Count} events sent; faults: {t.Faults}");
-        if (t.Faults.CheatedArrivals > 0)
-            log.WriteLine($"  {t.Faults.CheatedArrivals} finish(es) at the cheating loft were rewound — see {baseUrl}/races/{Uri.EscapeDataString(t.RaceId)}/audit");
+        if (t.Faults.CheatVariant is { } variant)
+            log.WriteLine($"  cheating loft falsified its clock ({variant}, {t.Faults.CheatedArrivals} finish(es) affected) — " +
+                          $"see {baseUrl}/races/{Uri.EscapeDataString(t.RaceId)}/audit");
         try
         {
             using var resp = await http.GetAsync($"{baseUrl}/races/{Uri.EscapeDataString(t.RaceId)}/results", ct);

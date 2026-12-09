@@ -1,6 +1,6 @@
 # SPEC — engineering contract (source of truth for all agents)
 
-Written by the orchestrator before any code. The task statement is in `docs/TASK.md`.
+Written by the orchestrator before any code. The customer's task statement is not published (see `docs/TASK.md`).
 Everything the task leaves open is decided here. If you (an agent) believe a decision
 is wrong, do NOT silently deviate: implement as written and report the objection.
 
@@ -79,7 +79,9 @@ Results always report the ring as written in `entries`. No time ordering of repl
 **4.3 Home loft (decided per entry).** If any timer event in the store (any type, any race) has
 `timer_id == entry.loft_id`, that timer is the bird's home timer and only its arrivals count (one timer per loft,
 identified by the loft id; a visit to a foreign loft is not a finish, it is reported as `foreign_loft`).
-If no such timer exists, the protocol gives no way to link timers to lofts → arrivals of that bird from any timer count.
+If no such timer exists, the protocol gives no way to link timers to lofts → arrivals of that bird from any timer count,
+**except** a timer whose id equals the `loft_id` of another entry of the same race: that is provably a foreign loft
+(revision 3, final review).
 (Revision 2: was a per-race switch; a single unrelated timer named like a loft could then silently drop
 every other bird of the race. Found in cross-model review.)
 
@@ -87,11 +89,15 @@ every other bird of the race. Found in cross-model review.)
 Finish = the earliest candidate whose true time is known and **strictly after** `release_at`. Earlier/equal ones
 are pre-release entries; later ones are re-entries. Birds with no such candidate are omitted.
 **Pending guard (revision 2):** a candidate with unknown true time (unchecked segment) may be the real first entry.
-The finish is final only if every unknown-time candidate is provably irrelevant: same timer as the finish and
-either (a) higher `seq` than the finish (a re-entry), or (b) lower `seq` while some known-time event of that timer
-with a higher `seq` than the unknown candidate has true time ≤ `release_at` (so it was a pre-release entry —
-in practice the `power_on` that opens the finish's segment). Otherwise the bird is `pending_clock` and omitted
-until the missing `clock_check` arrives; ranking it by a later re-entry would publish a wrong, slower speed.
+The finish is final only if every unknown-time candidate is provably irrelevant. Because a timer's `seq` grows
+with real time, an unknown-time candidate `u` on timer `T` (any timer, not only the finish's) is irrelevant when
+(a) **provably pre-release**: some event of `T` with higher `seq` than `u` has a known true time ≤ `release_at`; or
+(b) **provably a re-entry**: some event of `T` with lower `seq` than `u` has a known true time ≥ the finish's true
+time (the finish itself qualifies when it is on `T`).
+Otherwise the bird is `pending_clock` and omitted until the missing `clock_check` arrives; ranking it by a later
+re-entry would publish a wrong, slower speed. A bird with no known-time finish whose unknown-time candidates are all
+provably pre-release is `not_arrived`, not pending. (Revision 3: the first wording was tied to the finish's own
+timer and left a bird pending forever when the unknown arrival was on another timer; found by the final review.)
 
 **4.5 Speed.** `distance_m[loft_id] * 60 / flight_seconds` in `decimal` — multiply first, divide once
 (dividing seconds by 60 first is inexact in `decimal` and misrounds exact x.xx5 values, e.g. d=102517 m,
@@ -100,7 +106,9 @@ midpoint away from zero. Sort by unrounded speed descending, ties by ring (ordin
 Missing or non-positive distance → omitted + audit finding. Output: JSON array of
 `{"ring": string, "speed_m_per_min": number}`.
 
-**4.0 Totality.** `Compute` never throws for any input the store can hold: arithmetic that leaves the range of
+**4.0 Totality.** (Includes resource bounds: no recursion whose depth depends on input size; ids longer than
+`MaxIdLength` = 512 characters are rejected with 400 at ingestion.)
+ `Compute` never throws for any input the store can hold: arithmetic that leaves the range of
 `DateTimeOffset`/`decimal` makes that arrival's time unknown or that loft's distance missing, with a finding
 (`VALUE_OUT_OF_RANGE`). One absurd event must not turn a race into a permanent 5xx.
 
@@ -135,7 +143,7 @@ Explicit non-goals: bird reliability stats, weather, auth, multi-club, materiali
 ```json
 {
   "name": "short-id",
-  "description": "what it attacks and why the expected answer follows from docs/TASK.md",
+  "description": "what it attacks and why the expected answer follows from the task and this SPEC",
   "events": [ { "type": "race", "...": "..." } ],
   "expected": { "RACE-ID": [ { "ring": "UA-26-0001", "speed_m_per_min": 1234.56 } ] }
 }

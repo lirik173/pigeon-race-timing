@@ -19,8 +19,10 @@ both values. Events arrive in arbitrary order, so arrival order cannot be relied
 - Segment ≥1 without a check: the time is unknown, and the arrival is not ranked until the check arrives.
 - Guard against premature publication (revision 2): if the finish candidates include an arrival with an unknown time that
   may be the true first one, the bird has status `pending_clock` and is not published. An unknown-time arrival is
-  ignored only when it is on the finish's timer and either has a higher `seq` (a re-entry) or is followed by a
-  known-time event of that timer at or before release (so it was before release too).
+  ignored only when its own timer proves it irrelevant, whichever timer the finish is on (revision 3): a higher-`seq`
+  event of that timer has a known time at or before release (so it was before release too), or a lower-`seq` event of
+  that timer has a known time at or after the finish (so it is a re-entry; the finish itself counts when it is on that
+  timer). Without a finish, a bird whose unknown-time arrivals are all provably before release is `not_arrived`.
 - Assumption: `clock_check` only reads the clock. The "nearest following check" rule gives the correct answer even
   when the judge set the clock and checked it again.
 
@@ -31,8 +33,8 @@ both values. Events arrive in arbitrary order, so arrival order cannot be relied
 - Take the last check by arrival time: the answer would depend on delivery order, which the task says is arbitrary.
 - Take the latest check by `seq`, ignoring segments: wrong with several outages. In scenario `14-…` the arrival of
   `UA-26-1902` at seq 3 (segment 1) would get segment 2's offset: 08:10 instead of 07:40, 100 000 m in 7800 s =
-  769.23 instead of 1000.00. (The scenario's own description and `tests/scenarios/README.md` say 714.29; that is an
-  arithmetic slip, 714.29 would need 8400 s. The expected 1000.00 is right.)
+  769.23 instead of 1000.00. (The scenario's description and `tests/scenarios/README.md` said 714.29 until the final
+  review; that was an arithmetic slip, now corrected. The expected 1000.00 was always right.)
 - Borrow the offset of a neighbouring segment when the segment has no check of its own: made up (`amb-03`: 555.56).
 - Publish the bird by a later re-entry with a known time: gives a wrong, slower speed.
 

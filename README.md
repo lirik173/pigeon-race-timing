@@ -49,7 +49,7 @@ scripts/e2e.sh    # full stack: up --build, verify, down, up, compare results be
 ```
 
 Or `make test`, `make e2e`, `make up` (`docker compose up -d --build`), `make down`. The scripts need bash and Docker
-(they also work with Git Bash). `scripts/test.sh` at the final commit: Domain 70, Api 72, Simulator 44 tests, all
+(they also work with Git Bash). `scripts/test.sh` at the final commit: Domain 79, Api 86, Simulator 44 tests, all
 passing. The Api tests include every file in `tests/scenarios/` (`ScenarioTests`), run against an in-memory store.
 
 `scripts/e2e.sh` in order: brings the stack up and waits for `/health`; checks that `GET /` serves the page;
@@ -108,11 +108,14 @@ The rules from `docs/SPEC.md` §4, in short:
 3. In segment ≥1, offset = `true_time − clock` from a check of **the same segment** (the nearest check with a greater `seq`,
    otherwise the last one before the event). True time = `clock + offset`. No check means the time is unknown.
 4. An arrival is credited to a bird in `entries` by exact ring or through a `ring_replaced` chain.
-5. If the database has a timer with `timer_id == loft_id` of the bird, only arrivals at that timer count; otherwise, arrivals at any timer.
+5. If the database has a timer with `timer_id == loft_id` of the bird, only arrivals at that timer count; otherwise, arrivals at
+   any timer count except a timer named like the loft of another entry of the race (provably a foreign loft).
 6. The finish is the earliest arrival with a known time **strictly after** `release_at` with the `race_id` of this race.
 7. If an arrival of the bird with an unknown time could still be its real first entry, the bird is not published
-   (`pending_clock`) until the check arrives. It is ignored only when provably irrelevant: same timer as the finish and
-   either a later `seq`, or followed by a known-time event of that timer at or before release (SPEC §4.4).
+   (`pending_clock`) until the check arrives. It is ignored only when provably irrelevant, judged on its own timer
+   (whichever timer the finish is on): a higher-`seq` event of that timer has a known time at or before release, or a
+   lower-`seq` event of that timer has a known time at or after the finish (SPEC §4.4). A bird with no finish whose
+   unknown-time arrivals are all provably before release is `not_arrived`, not pending.
 8. Speed = `distance_m × 60 / flight_seconds` in `decimal`, rounded to 2 places, half away from zero.
 9. Sorted by unrounded speed descending; ties by ring (ordinal) ascending.
 

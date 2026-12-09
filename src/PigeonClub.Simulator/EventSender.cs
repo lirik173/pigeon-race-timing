@@ -10,7 +10,7 @@ public sealed record PostResult(PostOutcome Outcome, int StatusCode, string Body
 
 /// <summary>
 /// POST /events with at-least-once delivery: on a network error, timeout, 5xx, 408 or 429 the same event is sent
-/// again (the sender retries after an error or timeout). Other 4xx are final.
+/// again (SPEC §7: the sender retries on failure). Other 4xx are final.
 /// </summary>
 public sealed class EventSender(HttpClient http, string baseUrl, int maxAttempts, Func<int, TimeSpan> backoff, TextWriter? log = null)
 {

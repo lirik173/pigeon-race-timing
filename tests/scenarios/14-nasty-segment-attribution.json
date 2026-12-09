@@ -1,6 +1,6 @@
 {
   "name": "adv-14-nasty-segment-attribution",
-  "description": "TMR-V: two back-to-back outages, both segments start at clock 2000-01-01T00:00. Check seq4 belongs to seg1 (between power_on 2 and 5) and is delivered LAST; check seq6 belongs to seg2 and is delivered FIRST. seg1: 00:20 = 07:50 => seq3 00:10 -> 07:40 -> 1902: 100000*60/6000 = 1000.00 (using seg2's offset would give 08:10 -> 714.29). seg2: 00:30 = 08:30 => seq7 1902 re-entry 08:35; seq8 1991 07:00 -> 15:00 is the bird entered as 1901 after its post-race ring replacement - its first arrival is still seq1 07:20 true -> 100000*60/4800 = 1250.00. TMR-W: 1903 06:41:40 -> 2500 s -> 50000*60/2500 = 1200.00.",
+  "description": "TMR-V: two back-to-back outages, both segments start at clock 2000-01-01T00:00. Check seq4 belongs to seg1 (between power_on 2 and 5) and is delivered LAST; check seq6 belongs to seg2 and is delivered FIRST. seg1: 00:20 = 07:50 => seq3 00:10 -> 07:40 -> 1902: 100000*60/6000 = 1000.00 (using seg2's offset would give 08:10 -> 769.23). seg2: 00:30 = 08:30 => seq7 1902 re-entry 08:35; seq8 1991 07:00 -> 15:00 is the bird entered as 1901 after its post-race ring replacement - its first arrival is still seq1 07:20 true -> 100000*60/4800 = 1250.00. TMR-W: 1903 06:41:40 -> 2500 s -> 50000*60/2500 = 1200.00.",
   "events": [
     {
       "type": "clock_check",

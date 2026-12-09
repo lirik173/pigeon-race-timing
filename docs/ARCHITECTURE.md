@@ -176,9 +176,11 @@ sequenceDiagram
 6. A bird is published only when its finish time is known and no candidate with an unknown time can still be its real
    first entry (SPEC §4.1, §4.4).
    `ClockCorrectionRuleTests.Rule_4_1_power_on_starts_new_segment_and_arrival_is_pending_until_a_check_arrives`,
-   `ResultRuleTests.Rule_4_4_pending_guard_…` (five tests: unchecked first entry with a checked re-entry stays
-   pending; the guard releases when the `power_on` opening the finish segment is at or before release, when the check
-   arrives, and for a higher-`seq` unknown candidate; an unknown candidate on another timer keeps the bird pending),
+   `ResultRuleTests.Rule_4_4_pending_guard_…` (unchecked first entry with a checked re-entry stays pending; the guard
+   releases when the `power_on` opening the finish segment is at or before release, when the check arrives, and for a
+   higher-`seq` unknown candidate; on another timer it releases when that timer proves the unknown arrival pre-release
+   or later than the finish, and keeps the bird pending when it proves neither; with no finish, provably pre-release
+   unknown arrivals mean `not_arrived`),
    `amb-03-unchecked-segment.json`.
 7. The finish is strictly after `release_at` (SPEC §4.4).
    `ResultRuleTests.Rule_4_4_arrivals_at_or_before_release_are_ignored_and_first_after_release_wins`,
@@ -197,8 +199,10 @@ sequenceDiagram
 12. The simulator does not reference Domain (SPEC §2). No test; `PigeonClub.Simulator.csproj` has no project
     references.
 13. Each entry's home timer is decided separately: an entry counts only arrivals at a timer named like its loft if
-    such a timer exists anywhere in the store, otherwise arrivals at any timer (SPEC §4.3).
+    such a timer exists anywhere in the store, otherwise arrivals at any timer except one named like the loft of
+    another entry of the race (SPEC §4.3).
     `ResultRuleTests.Rule_4_3_home_loft_is_decided_per_entry_timers_L1_and_T2_both_ranked`,
+    `ResultRuleTests.Rule_4_3_without_a_home_timer_an_arrival_at_another_entrys_loft_timer_is_foreign`,
     `ResultRuleTests.Rule_4_3_home_timer_is_known_from_any_event_type_of_any_race`,
     `RobustnessTests.Audit_reports_home_timer_known_per_entry_and_the_store_supplies_loft_named_timers`.
 14. All scenario files can be sent into one database: ids are unique across files (SPEC §6).

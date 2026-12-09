@@ -2,7 +2,7 @@ using PigeonClub.Domain;
 
 namespace PigeonClub.Api;
 
-/// <summary>The protocol's <c>type</c> values (docs/TASK.md protocol).</summary>
+/// <summary>The protocol's <c>type</c> values (SPEC §3, §6).</summary>
 internal static class WireType
 {
     public const string Race = "race";

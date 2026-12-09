@@ -5,7 +5,7 @@ namespace PigeonClub.Simulator.Tests;
 
 /// <summary>
 /// Cross-check, test code only: read the generated EVENT STREAM the way a careful club secretary would read the
-/// protocol in TASK.md, and confirm it yields exactly the oracle's truth-derived expectations. If the events and the
+/// protocol in SPEC §3–§4, and confirm it yields exactly the oracle's truth-derived expectations. If the events and the
 /// truth ever drift apart (wrong clock, wrong seq, ring chain not sent), this fails. Production code never does this.
 /// </summary>
 public class EventStreamCrossCheckTests

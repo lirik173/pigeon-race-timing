@@ -1,16 +1,50 @@
+using static System.FormattableString;
+
 namespace PigeonClub.Domain;
 
 /// <summary>SPEC §4.2, §4.5, §5 findings about the race as a whole (not about one timer's integrity).</summary>
 internal static class RaceFindings
 {
-    /// <summary>MISSING_DISTANCE: birds of these lofts cannot be ranked (§4.5).</summary>
-    public static IEnumerable<Finding> MissingDistances(IEnumerable<string> lofts) =>
-        lofts.Select(loft => new Finding(
+    public const decimal ImplausibleSpeedMPerMin = 2500m;
+
+    /// <summary>MISSING_DISTANCE: birds of lofts without a positive distance cannot be ranked (§4.5).</summary>
+    public static IEnumerable<Finding> MissingDistances(IEnumerable<EntryReport> entryReports) =>
+        entryReports
+            .Where(e => e.Status == EntryStatus.NoDistance && e.DistanceM is not > 0)
+            .Select(e => e.LoftId)
+            .Distinct(StringComparer.Ordinal)
+            .Select(loft => new Finding(
             FindingCode.MissingDistance,
             Severity.Warning,
             null,
             [],
             $"Race has no positive distance for loft {loft}; its birds cannot be ranked."));
+
+    /// <summary>
+    /// VALUE_OUT_OF_RANGE (§4.0): a positive distance whose speed leaves the decimal range; the loft is treated as
+    /// having no distance.
+    /// </summary>
+    public static IEnumerable<Finding> SpeedsOutOfRange(IEnumerable<EntryReport> entryReports) =>
+        entryReports
+            .Where(e => e.Status == EntryStatus.NoDistance && e.DistanceM > 0 && e.Finish is not null)
+            .Select(e => new Finding(
+                FindingCode.ValueOutOfRange,
+                Severity.Warning,
+                e.Finish!.TimerId,
+                [e.Finish.Seq],
+                Invariant($"Speed of bird {e.Ring} over {e.DistanceM} m in {e.Finish.FlightSeconds} s exceeds the decimal range; ")
+                + $"loft {e.LoftId} is treated as having no distance."));
+
+    /// <summary>IMPLAUSIBLE_SPEED (§5): a ranked bird faster than the plausible maximum (compared unrounded).</summary>
+    public static IEnumerable<Finding> ImplausibleSpeeds(IEnumerable<(EntryReport Report, decimal Speed)> ranked) =>
+        ranked
+            .Where(r => r.Speed > ImplausibleSpeedMPerMin)
+            .Select(r => new Finding(
+                FindingCode.ImplausibleSpeed,
+                Severity.Warning,
+                r.Report.Finish!.TimerId,
+                [r.Report.Finish.Seq],
+                Invariant($"Bird {r.Report.Ring} flew {r.Report.Finish.SpeedMPerMin} m/min, above the plausible maximum of {ImplausibleSpeedMPerMin} m/min.")));
 
     /// <summary>AMBIGUOUS_RING: a ring links to several entries, so the arrival is ignored (§4.2).</summary>
     public static IEnumerable<Finding> AmbiguousRings(IEnumerable<(CorrectedEvent Arrival, IReadOnlyList<Entry> Entries)> ambiguous) =>

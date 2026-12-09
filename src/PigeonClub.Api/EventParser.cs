@@ -21,12 +21,20 @@ public sealed class EventFormatException(string message) : Exception(message);
 /// ids may be strings or numbers, <c>seq</c> may be a numeric string, distances int/float/numeric string,
 /// timestamps any ISO 8601 with Z or an offset (no offset → UTC), fractional seconds allowed.
 /// Unknown extra fields are ignored (and are not part of the canonical form, so they never cause a conflict).
-/// An arrival may lack a race id (the timer records every entry, SPEC §3), and a distance that is null or not a
+/// An arrival may lack a race id (the timer records every entry; decision in docs/ASSUMPTIONS.md), and a distance that is null or not a
 /// number only leaves that loft without a distance (SPEC §4.5) instead of losing the whole race.
-/// Text that cannot be stored (NUL, lone UTF-16 surrogates) is a 400, never a 5xx from the database.
+/// Text that cannot be stored (NUL, lone UTF-16 surrogates, ids over <see cref="MaxIdBytes"/>) is a 400, never a 5xx
+/// from the database.
 /// </summary>
 public static class EventParser
 {
+    /// <summary>
+    /// SPEC §4.0: ids are primary-key columns in Postgres, whose B-tree rows are limited to 2704 bytes; a longer id is a
+    /// 400 with a reason instead of a 500 from the database. Counted in UTF-8 bytes, because that is what the index
+    /// stores: the widest key (two rings plus a separator) then stays far below the limit.
+    /// </summary>
+    public const int MaxIdBytes = 512;
+
     public static IncomingEvent Parse(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)
@@ -148,8 +156,13 @@ public static class EventParser
             throw new EventFormatException($"a key of '{objectName}' is not valid Unicode text");
         }
 
-        return RejectNul(text, objectName);
+        return WithinMaxIdBytes(RejectNul(text, objectName), $"a key of '{objectName}'");
     }
+
+    private static string WithinMaxIdBytes(string id, string what) =>
+        Encoding.UTF8.GetByteCount(id) > MaxIdBytes
+            ? throw new EventFormatException($"{what} is longer than {MaxIdBytes} bytes of UTF-8")
+            : id;
 
     private static string RejectNul(string text, string name) =>
         text.Contains('\0', StringComparison.Ordinal)
@@ -183,7 +196,7 @@ public static class EventParser
             throw new EventFormatException($"field '{name}' must be a non-empty string");
         }
 
-        return value;
+        return WithinMaxIdBytes(value, $"field '{name}'");
     }
 
     private static long RequiredSeq(JsonElement obj)

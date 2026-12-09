@@ -16,25 +16,42 @@ public sealed class RingIdentity
         }
     }
 
-    /// <summary>Canonical representative of the ring's component (the ring itself if it was never replaced).</summary>
+    /// <summary>
+    /// Canonical representative of the ring's component (the ring itself if it was never replaced).
+    /// Iterative on purpose: a chain of replacements can be as long as the store allows, and SPEC §4.0 forbids
+    /// recursion whose depth depends on input size.
+    /// </summary>
     public string Root(string ring)
     {
-        if (!_parent.TryGetValue(ring, out var parent))
-        {
-            return ring;
-        }
-
-        if (parent == ring)
-        {
-            return ring;
-        }
-
-        var root = Root(parent);
-        _parent[ring] = root;
+        var root = FindRoot(ring);
+        CompressPath(ring, root);
         return root;
     }
 
     public bool SameBird(string a, string b) => string.Equals(Root(a), Root(b), StringComparison.Ordinal);
+
+    private string FindRoot(string ring)
+    {
+        var current = ring;
+        while (_parent.TryGetValue(current, out var parent) && !string.Equals(parent, current, StringComparison.Ordinal))
+        {
+            current = parent;
+        }
+
+        return current;
+    }
+
+    /// <summary>Points every ring on the path straight at the root, so the next lookup is one step.</summary>
+    private void CompressPath(string ring, string root)
+    {
+        var current = ring;
+        while (!string.Equals(current, root, StringComparison.Ordinal))
+        {
+            var next = _parent[current];
+            _parent[current] = root;
+            current = next;
+        }
+    }
 
     private void Union(string a, string b)
     {

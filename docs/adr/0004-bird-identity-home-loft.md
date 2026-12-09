@@ -18,7 +18,8 @@ always has the ring from `entries`. No order of replacements in time is assumed.
 
 **Loft: for each entry separately.** If the database has any timer event with `timer_id == entry.loft_id`,
 this is the bird's home timer and only its arrivals count; an arrival at another timer is `foreign_loft`. If there is no such
-timer, the timer cannot be linked to the loft, and arrivals at any timer count.
+timer, the bird's own timer cannot be identified, and arrivals at any timer count, except a timer named like the loft of
+another entry of the same race: that one is provably a foreign loft (revision 3, final review #9).
 
 ## Alternatives
 
@@ -36,7 +37,8 @@ timer, the timer cannot be linked to the loft, and arrivals at any timer count.
   an unentered ring flew into a loft whose entered bird did not arrive.
 - The audit shows for each entry whether the home timer is known (`home_timer_known`).
 - Tests: `ResultRuleTests` (`Rule_4_2_…`, `Rule_4_3_…`, among them
-  `Rule_4_3_home_loft_is_decided_per_entry_timers_L1_and_T2_both_ranked`),
+  `Rule_4_3_home_loft_is_decided_per_entry_timers_L1_and_T2_both_ranked`,
+  `Rule_4_3_without_a_home_timer_an_arrival_at_another_entrys_loft_timer_is_foreign`),
   `RobustnessTests.Audit_reports_home_timer_known_per_entry_and_the_store_supplies_loft_named_timers`,
   `ProtocolTests.Late_ring_replacement_changes_results_retroactively`; in the simulator, timer ids equal loft ids and
   some birds visit a foreign loft before their own (`GeneratorTests.Foreign_loft_visit_precedes_the_home_finish_and_expected_uses_the_home_arrival`).

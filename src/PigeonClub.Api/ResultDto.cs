@@ -3,7 +3,7 @@ using PigeonClub.Domain;
 
 namespace PigeonClub.Api;
 
-/// <summary>Exact result shape from docs/TASK.md: <c>{"ring": "...", "speed_m_per_min": 1234.56}</c>.</summary>
+/// <summary>Exact result shape from SPEC §4.5: <c>{"ring": "...", "speed_m_per_min": 1234.56}</c>.</summary>
 internal sealed record ResultDto(
     [property: JsonPropertyName("ring")] string Ring,
     [property: JsonPropertyName("speed_m_per_min")] decimal SpeedMPerMin)

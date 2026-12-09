@@ -130,12 +130,42 @@ public class ResultRuleTests
     }
 
     [Fact]
-    public void Rule_4_3_without_a_home_timer_an_arrival_at_any_timer_counts()
+    public void Rule_4_3_without_a_home_timer_an_arrival_at_a_timer_not_named_like_any_loft_counts()
     {
-        // No timer is named L2, so nothing links B to a timer: its arrival at L1's timer counts (SPEC §4.3 rev 2).
-        var report = Compute(Race(), [Arr("L1", 1, At("06:50:00"), "B"), Arr("L1", 2, At("07:00:00"), "A")]);
+        // No timer is named L2, so nothing links B to a timer: its arrival at timer T9 counts (SPEC §4.3).
+        var report = Compute(Race(), [Arr("T9", 1, At("06:50:00"), "B"), Arr("L1", 1, At("07:00:00"), "A")]);
         Assert.Equal([("A", 1000m), ("B", 600m)], Results(report));
         Assert.False(EntryOf(report, "B").HomeTimerKnown);
+    }
+
+    [Fact]
+    public void Rule_4_3_without_a_home_timer_an_arrival_at_another_entrys_loft_timer_is_foreign()
+    {
+        // Final review #9 (SPEC §4.3 rev 3): no timer is named L1, but timer L2 is provably B's loft, so A's
+        // drop-in there at 06:40 is a foreign visit and A is ranked by its arrival at T9 at 07:00.
+        var events = new[]
+        {
+            Arr("L2", 1, At("06:40:00"), "A"),
+            Arr("L2", 2, At("06:50:00"), "B"),
+            Arr("T9", 1, At("07:00:00"), "A"),
+        };
+
+        var report = Compute(Race(), events);
+
+        Assert.Equal([("A", 1000m), ("B", 600m)], Results(report));
+        Assert.False(EntryOf(report, "A").HomeTimerKnown);
+        Assert.Equal(IgnoreReason.ForeignLoft, Ignored(report, "L2", 1));
+        Assert.Equal("T9", EntryOf(report, "A").Finish!.TimerId);
+    }
+
+    [Fact]
+    public void Rule_4_3_a_loft_named_timer_is_foreign_only_for_other_entries_of_the_same_race()
+    {
+        // Timer L5 is named like a loft of no entry of R1 (say, a loft entered in another race): A's arrival counts.
+        var report = Compute(Race(), [Arr("L5", 1, At("07:00:00"), "A")]);
+
+        Assert.Equal([("A", 1000m)], Results(report));
+        Assert.False(EntryOf(report, "A").HomeTimerKnown);
     }
 
     [Fact]
@@ -203,9 +233,9 @@ public class ResultRuleTests
     }
 
     [Fact]
-    public void Rule_4_3_safety_net_disables_loft_filter_when_no_timer_id_matches_any_loft_id()
+    public void Rule_4_3_no_home_timer_for_any_entry_when_no_timer_id_matches_a_loft_id()
     {
-        // Timers are named T-1/T-2 while lofts are L1/L2: namespaces differ, filter must be off.
+        // Timers are named T-1/T-2 while lofts are L1/L2: no entry has a home timer, so every arrival counts.
         var report = Compute(Race(), [Arr("T-1", 1, At("07:00:00"), "A"), Arr("T-2", 1, At("07:00:00"), "B")]);
 
         Assert.All(report.Entries, e => Assert.False(e.HomeTimerKnown));
@@ -213,9 +243,9 @@ public class ResultRuleTests
     }
 
     [Fact]
-    public void Rule_4_3_safety_net_with_scenario_style_ids_TMR_vs_loft()
+    public void Rule_4_3_no_home_timer_with_scenario_style_ids_TMR_vs_loft()
     {
-        // All tests/scenarios files name timers TMR-A while lofts are loft-a: the filter must switch off.
+        // All tests/scenarios files name timers TMR-A while lofts are loft-a: no entry has a home timer.
         var race = Race(
             entries: [new Entry("UA-1", "loft-a"), new Entry("UA-2", "loft-b")],
             distances: new Dictionary<string, decimal> { ["loft-a"] = 60000m, ["loft-b"] = 30000m });
@@ -261,6 +291,25 @@ public class ResultRuleTests
 
     [Fact]
     public void Rule_4_4_finish_is_earliest_true_time_not_lowest_seq_or_input_order()
+    {
+        // No timer is named L1, so both timers count. TX#5 has the higher seq but the earlier true time.
+        var events = new[]
+        {
+            Arr("TY", 1, At("07:00:00"), "A"),
+            Arr("TX", 5, At("06:50:00"), "A"),
+        };
+        var race = Race(entries: [new Entry("A", "L1")]);
+
+        foreach (var order in new[] { events, Enumerable.Reverse(events).ToArray() })
+        {
+            var report = Compute(race, order);
+            Assert.Equal(("TX", 5L), (EntryOf(report, "A").Finish!.TimerId, EntryOf(report, "A").Finish!.Seq));
+            Assert.Equal(IgnoreReason.ReEntry, Ignored(report, "TY", 1));
+        }
+    }
+
+    [Fact]
+    public void Rule_4_4_after_an_outage_a_smaller_raw_clock_does_not_make_a_later_arrival_the_finish()
     {
         // After an outage, a later seq can carry a smaller raw clock; ordering must use corrected true time.
         var reset = Day("2000-01-01T00:00:00Z");
@@ -379,7 +428,7 @@ public class ResultRuleTests
     }
 
     [Fact]
-    public void Rule_4_4_pending_guard_unknown_candidate_on_another_timer_keeps_bird_pending()
+    public void Rule_4_4_pending_guard_unknown_candidate_on_another_timer_with_no_known_event_keeps_bird_pending()
     {
         // No home timer is known for A (no timer named L1), so both timers' arrivals are candidates.
         var events = new[]
@@ -391,6 +440,99 @@ public class ResultRuleTests
 
         var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
         Assert.Empty(report.Results);
+        Assert.Equal(EntryStatus.PendingClock, EntryOf(report, "A").Status);
+    }
+
+    // ---------- 4.4 pending guard (revision 3: timer-agnostic) ----------
+
+    [Fact]
+    public void Rule_4_4_pending_guard_unknown_candidate_on_another_timer_provably_pre_release_is_irrelevant()
+    {
+        // Final review #2 reproduction: TX#3 opens segment 2 at true 05:30 <= release, so TX#2 happened before release.
+        var events = new[]
+        {
+            Pow("TX", 1, Reset),
+            Arr("TX", 2, Reset.AddMinutes(10), "A"),           // segment 1, never checked
+            Pow("TX", 3, Reset),                                // true 05:30
+            Chk("TX", 4, Reset.AddMinutes(1), At("05:31:00")),
+            Arr("TY", 1, At("07:00:00"), "A"),
+        };
+
+        var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
+
+        Assert.Equal([("A", 1000m)], Results(report));
+        Assert.Equal(("TY", 1L), (EntryOf(report, "A").Finish!.TimerId, EntryOf(report, "A").Finish!.Seq));
+        Assert.Equal(IgnoreReason.ClockUnknown, Ignored(report, "TX", 2));
+    }
+
+    [Fact]
+    public void Rule_4_4_pending_guard_unknown_candidate_on_another_timer_provably_after_the_finish_is_irrelevant()
+    {
+        // TX#1 (an un-entered bird, segment 0) is known at 07:10, later than A's finish at TY 07:00,
+        // so A's unknown arrival TX#3 happened after the finish: a re-entry.
+        var events = new[]
+        {
+            Arr("TX", 1, At("07:10:00"), "X"),
+            Pow("TX", 2, Reset),
+            Arr("TX", 3, Reset.AddMinutes(5), "A"),
+            Arr("TY", 1, At("07:00:00"), "A"),
+        };
+
+        var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
+
+        Assert.Equal([("A", 1000m)], Results(report));
+        Assert.Equal("TY", EntryOf(report, "A").Finish!.TimerId);
+    }
+
+    [Fact]
+    public void Rule_4_4_pending_guard_unknown_candidate_on_another_timer_bounded_on_neither_side_keeps_bird_pending()
+    {
+        // TX#1 is known at 06:30: after release and before the finish, so TX#3 may still be the real first entry.
+        var events = new[]
+        {
+            Arr("TX", 1, At("06:30:00"), "X"),
+            Pow("TX", 2, Reset),
+            Arr("TX", 3, Reset.AddMinutes(5), "A"),
+            Arr("TY", 1, At("07:00:00"), "A"),
+        };
+
+        var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
+
+        Assert.Empty(report.Results);
+        Assert.Equal(EntryStatus.PendingClock, EntryOf(report, "A").Status);
+        Assert.Equal(3, Assert.Single(EntryOf(report, "A").Pending).Seq);
+    }
+
+    [Fact]
+    public void Rule_4_4_pending_guard_without_a_finish_provably_pre_release_unknown_arrivals_mean_not_arrived()
+    {
+        // Final review #3: L1#3 opens segment 2 at true 05:30, so L1#2 was before release; nothing can still finish.
+        var events = new[]
+        {
+            Pow("L1", 1, Reset),
+            Arr("L1", 2, Reset.AddMinutes(10), "A"),
+            Pow("L1", 3, Reset),
+            Chk("L1", 4, Reset.AddMinutes(1), At("05:31:00")),
+        };
+
+        var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
+
+        Assert.Empty(report.Results);
+        Assert.Equal(EntryStatus.NotArrived, EntryOf(report, "A").Status);
+        Assert.Equal(IgnoreReason.ClockUnknown, Ignored(report, "L1", 2));
+    }
+
+    [Fact]
+    public void Rule_4_4_pending_guard_without_a_finish_an_unbounded_unknown_arrival_keeps_bird_pending()
+    {
+        var events = new[]
+        {
+            Pow("L1", 1, Reset),
+            Arr("L1", 2, Reset.AddMinutes(10), "A"),
+        };
+
+        var report = Compute(Race(entries: [new Entry("A", "L1")]), events);
+
         Assert.Equal(EntryStatus.PendingClock, EntryOf(report, "A").Status);
     }
 

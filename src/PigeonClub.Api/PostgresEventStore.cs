@@ -140,12 +140,8 @@ public sealed class PostgresEventStore(NpgsqlDataSource dataSource, ILogger<Post
             bind(select.Parameters);
             select.Parameters.Add(new NpgsqlParameter("body", NpgsqlDbType.Jsonb) { Value = incoming.CanonicalJson });
             await using var reader = await select.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-            {
-                // Cannot happen: rows are never deleted. Treat as a retry rather than fail the sender.
-                return AppendOutcome.Duplicate;
-            }
-
+            // The insert hit an existing key and rows are never deleted, so the row is there.
+            await reader.ReadAsync(ct);
             same = reader.GetBoolean(0);
             existing = reader.GetString(1);
         }

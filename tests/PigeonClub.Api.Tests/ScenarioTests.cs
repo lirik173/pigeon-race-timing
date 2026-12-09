@@ -7,40 +7,22 @@ namespace PigeonClub.Api.Tests;
 /// <summary>
 /// Runs every black-box scenario in <c>tests/scenarios/*.json</c> (SPEC §6) against the real HTTP pipeline with the
 /// in-memory store: posts the events in file order (every one must be answered 2xx), then compares each expected race
-/// result exactly (<see cref="ScenarioResults.Match"/>). Passes vacuously when the folder is empty or absent.
+/// result exactly (<see cref="ScenarioResults.Match"/>). A missing or empty folder fails (<see cref="ScenarioDirectory"/>).
 /// </summary>
 public class ScenarioTests
 {
-    private const string None = "(no scenarios found)";
+    public static IEnumerable<object[]> Scenarios() =>
+        ScenarioDirectory.JsonFiles().Select(path => new object[] { Path.GetFileName(path) });
 
-    public static IEnumerable<object[]> Scenarios()
-    {
-        var dir = FindScenarioDir();
-        var files = dir is null
-            ? []
-            : Directory.GetFiles(dir, "*.json").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList();
-        if (files.Count == 0)
-        {
-            yield return [None];
-            yield break;
-        }
-
-        foreach (var f in files)
-        {
-            yield return [f];
-        }
-    }
+    [Fact]
+    public void Scenario_folder_is_found_and_holds_scenarios() =>
+        Assert.NotEmpty(ScenarioDirectory.JsonFiles());
 
     [Theory]
     [MemberData(nameof(Scenarios))]
     public async Task Scenario_results_match_expected(string file)
     {
-        if (file == None)
-        {
-            return;
-        }
-
-        var path = Path.Combine(FindScenarioDir()!, file);
+        var path = ScenarioDirectory.JsonFiles().Single(p => Path.GetFileName(p) == file);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path));
         var root = doc.RootElement;
 
@@ -77,24 +59,5 @@ public class ScenarioTests
         }
 
         Assert.True(failures.Count == 0, $"{file}:\n" + string.Join("\n", failures));
-    }
-
-    private static string? FindScenarioDir()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "tests", "scenarios");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            if (File.Exists(Path.Combine(dir.FullName, "AGENTS.md")))
-            {
-                return null;
-            }
-        }
-
-        return null;
     }
 }

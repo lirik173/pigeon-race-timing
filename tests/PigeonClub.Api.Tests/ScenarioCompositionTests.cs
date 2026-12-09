@@ -17,11 +17,6 @@ public class ScenarioCompositionTests
     public void Scenario_files_use_globally_unique_timer_ids_rings_and_race_ids()
     {
         var files = LoadAll();
-        if (files.Count == 0)
-        {
-            return;
-        }
-
         var ids = files.Select(f => Collect(f.File, f.Root)).ToList();
         var clashes = new List<string>();
         Check("timer id", s => s.Timers);
@@ -65,11 +60,6 @@ public class ScenarioCompositionTests
     public async Task All_scenario_files_pass_against_one_shared_app_instance()
     {
         var files = LoadAll();
-        if (files.Count == 0)
-        {
-            return;
-        }
-
         await using var factory = new ApiFactory();
         using var client = factory.CreateClient();
 
@@ -154,35 +144,12 @@ public class ScenarioCompositionTests
         }
     }
 
-    private static List<(string File, JsonElement Root)> LoadAll()
-    {
-        var dir = FindScenarioDir();
-        if (dir is null)
-        {
-            return [];
-        }
-
-        return Directory.GetFiles(dir, "*.json")
-            .Order(StringComparer.Ordinal)
+    private static List<(string File, JsonElement Root)> LoadAll() =>
+        ScenarioDirectory.JsonFiles()
             .Select(path =>
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(path));
                 return (Path.GetFileName(path), doc.RootElement.Clone());
             })
             .ToList();
-    }
-
-    private static string? FindScenarioDir()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "tests", "scenarios");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
 }

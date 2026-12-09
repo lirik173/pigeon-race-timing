@@ -107,7 +107,8 @@ Missing or non-positive distance → omitted + audit finding. Output: JSON array
 `{"ring": string, "speed_m_per_min": number}`.
 
 **4.0 Totality.** (Includes resource bounds: no recursion whose depth depends on input size; ids longer than
-`MaxIdLength` = 512 characters are rejected with 400 at ingestion.)
+`MaxIdBytes` = 512 bytes of UTF-8 are rejected with 400 at ingestion, chosen so that the widest composite key — two rings
+plus separator — stays far below PostgreSQL's 2704-byte index row limit.)
  `Compute` never throws for any input the store can hold: arithmetic that leaves the range of
 `DateTimeOffset`/`decimal` makes that arrival's time unknown or that loft's distance missing, with a finding
 (`VALUE_OUT_OF_RANGE`). One absurd event must not turn a race into a permanent 5xx.

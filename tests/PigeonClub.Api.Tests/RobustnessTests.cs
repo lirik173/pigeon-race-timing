@@ -81,6 +81,46 @@ public class RobustnessTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace((await response.Json()).GetProperty("reason").GetString()));
     }
 
+    // Final review #4: a long key exceeded Postgres' B-tree row limit and answered 500 (the in-memory store hides it).
+    [Theory]
+    [InlineData("{\"type\":\"arrival\",\"timer_id\":\"@\",\"seq\":1,\"race_id\":\"P1\",\"ring\":\"A\",\"clock\":\"2026-06-01T07:00:00Z\"}")]
+    [InlineData("{\"type\":\"arrival\",\"timer_id\":\"L1\",\"seq\":1,\"race_id\":\"@\",\"ring\":\"A\",\"clock\":\"2026-06-01T07:00:00Z\"}")]
+    [InlineData("{\"type\":\"arrival\",\"timer_id\":\"L1\",\"seq\":1,\"race_id\":\"P1\",\"ring\":\"@\",\"clock\":\"2026-06-01T07:00:00Z\"}")]
+    [InlineData("{\"type\":\"power_on\",\"timer_id\":\"@\",\"seq\":1,\"clock\":\"2026-06-01T07:00:00Z\"}")]
+    [InlineData("{\"type\":\"clock_check\",\"timer_id\":\"@\",\"seq\":1,\"clock\":\"2026-06-01T07:00:00Z\",\"true_time\":\"2026-06-01T07:00:00Z\"}")]
+    [InlineData("{\"type\":\"race\",\"race_id\":\"@\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[],\"distances_m\":{}}")]
+    [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[{\"ring\":\"@\",\"loft_id\":\"L1\"}],\"distances_m\":{}}")]
+    [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[{\"ring\":\"A\",\"loft_id\":\"@\"}],\"distances_m\":{}}")]
+    [InlineData("{\"type\":\"race\",\"race_id\":\"P1\",\"release_at\":\"2026-06-01T06:00:00Z\",\"entries\":[],\"distances_m\":{\"@\":1}}")]
+    [InlineData("{\"type\":\"ring_replaced\",\"old_ring\":\"@\",\"new_ring\":\"B\"}")]
+    [InlineData("{\"type\":\"ring_replaced\",\"old_ring\":\"A\",\"new_ring\":\"@\"}")]
+    public async Task Rule_4_0_an_id_over_MaxIdBytes_is_400_and_one_of_exactly_MaxIdBytes_is_accepted(string template)
+    {
+        var tooLong = await _client.PostRaw(template.Replace("@", new string('x', EventParser.MaxIdBytes + 1), StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Contains("bytes", (await tooLong.Json()).GetProperty("reason").GetString(), StringComparison.Ordinal);
+
+        var longest = await _client.PostRaw(template.Replace("@", new string('x', EventParser.MaxIdBytes), StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, longest.StatusCode);
+    }
+
+    // The limit counts UTF-8 bytes, not characters: a CJK character takes 3 bytes in the index row.
+    private const char Cjk = '中';
+
+    [Fact]
+    public async Task Rule_4_0_a_200_character_cjk_id_of_600_bytes_is_400()
+    {
+        var response = await _client.PostEvent(new { type = "power_on", timer_id = new string(Cjk, 200), seq = 1, clock = "2026-06-01T07:00:00Z" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("bytes", (await response.Json()).GetProperty("reason").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Rule_4_0_two_170_character_cjk_rings_of_510_bytes_each_are_accepted()
+    {
+        Assert.Equal("accepted", await Accepted(new { type = "ring_replaced", old_ring = new string(Cjk, 170), new_ring = "B" + new string(Cjk, 169) }));
+    }
+
     [Fact]
     public async Task Null_or_non_numeric_distance_keeps_the_race_and_only_that_loft_has_no_distance()
     {

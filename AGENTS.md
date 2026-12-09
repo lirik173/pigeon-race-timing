@@ -1,6 +1,6 @@
 # Instructions for AI agents working in this repository
 
-1. Read `docs/TASK.md` (what the customer asked) and `docs/SPEC.md` (what we decided). SPEC is the contract.
+1. Read `docs/SPEC.md` (the contract); the customer's task text is not published, see `docs/TASK.md`.
 2. Stay inside the paths your role owns (SPEC §2). Do not edit other roles' files; report needed changes instead.
 3. Do not run `git commit`, `git add`, branch or stash commands. The orchestrator commits.
 4. Build and test in Docker, not with the host SDK (host has .NET 9, the project targets .NET 10):

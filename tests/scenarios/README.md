@@ -1,7 +1,7 @@
-# Adversary scenarios (black-box, written from `docs/TASK.md` only)
+# Adversary scenarios (black-box, written from the task text only)
 
-Written by the `adversary` agent (brief `docs/agents/03-adversary.md`). The only inputs were `docs/TASK.md` and the
-scenario file format in §6 of `docs/SPEC.md`. No source code or other spec sections were read, so these files are an
+Written by the `adversary` agent (brief `docs/agents/03-adversary.md`). The only inputs were the customer's task text (not
+published, see `docs/TASK.md`) and the scenario file format in §6 of `docs/SPEC.md`. No source code or other spec sections were read, so these files are an
 independent reading of the task text.
 
 Each file has the §6 format. `events` are in send order (already shuffled or duplicated where that is the attack).
@@ -17,7 +17,7 @@ Conventions used throughout (they are attacks in their own right):
 
 ## Unambiguous scenarios
 
-| File | Attacks | Why the expected answer follows from TASK.md |
+| File | Attacks | Why the expected answer follows from the task |
 |---|---|---|
 | `01-baseline.json` | Sanity: m/min, ordering, 2 lofts, timer id ≠ loft id | speed = distance / flight time in minutes; results are listed fastest first. |
 | `02-duplicates-shared-seq.json` | Retries (race ×3, arrivals ×2–3); two timers reuse seq 1,2 | the task says the same event can arrive several times; the **pair** `timer_id`+`seq` is unique, so dedup on seq alone loses a bird. |
@@ -32,7 +32,7 @@ Conventions used throughout (they are attacks in their own right):
 | `11-rounding-and-decimal-distance.json` | Non-round times (4321 s), fractional distance (87654.3 m) | rounded to two decimal places; distances are metres and may be fractional. |
 | `12-nasty-outages-chain-dupes.json` | Pre-release cut with a pre-release arrival in the reset segment, mid-race cut on a second timer with the same seqs, chain reported late, un-entered bird, duplicates, race event last | Combination of the above. |
 | `13-nasty-two-timers-same-seq.json` | Two cuts on one timer, a clock_check with no cut (clock == true), overlapping seqs on two timers, checks before arrivals, a late replacement | Combination of the above. |
-| `14-nasty-segment-attribution.json` | Back-to-back cuts with the same reset value; the seg1 check is delivered last and the seg2 check first; post-race ring replacement plus a post-race arrival | Correction must use the check of the **same** segment (by seq). Using the latest check gives 714.29 instead of 1000.00. |
+| `14-nasty-segment-attribution.json` | Back-to-back cuts with the same reset value; the seg1 check is delivered last and the seg2 check first; post-race ring replacement plus a post-race arrival | Correction must use the check of the **same** segment (by seq). Using the latest check gives 769.23 instead of 1000.00. |
 
 ## Ambiguities
 

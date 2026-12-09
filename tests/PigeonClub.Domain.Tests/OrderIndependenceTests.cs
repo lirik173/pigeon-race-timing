@@ -4,7 +4,7 @@ using static PigeonClub.Domain.Tests.TestKit;
 namespace PigeonClub.Domain.Tests;
 
 /// <summary>
-/// Property-style: events arrive duplicated and in arbitrary order (docs/TASK.md facts), so any permutation and
+/// Property-style: events arrive duplicated and in arbitrary order (SPEC §3), so any permutation and
 /// any duplication of the inputs must give an identical report — results, audit and findings.
 /// </summary>
 public class OrderIndependenceTests

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace PigeonClub.Simulator;
 
-/// <summary>Turns truth into protocol events (TASK.md protocol) and applies delivery faults.</summary>
+/// <summary>Turns truth into protocol events (SPEC §3) and applies delivery faults (SPEC §7).</summary>
 public static class Delivery
 {
     public static JsonObject RaceEvent(RaceTruth r, IReadOnlyList<(string Ring, string LoftId)> entries)
@@ -25,17 +25,27 @@ public static class Delivery
     {
         TimerEventKind.Arrival => new JsonObject
         {
-            ["type"] = "arrival", ["timer_id"] = t.TimerId, ["seq"] = t.Seq,
-            ["race_id"] = t.RaceId, ["ring"] = t.Ring, ["clock"] = Iso.Format(t.Clock),
+            ["type"] = "arrival",
+            ["timer_id"] = t.TimerId,
+            ["seq"] = t.Seq,
+            ["race_id"] = t.RaceId,
+            ["ring"] = t.Ring,
+            ["clock"] = Iso.Format(t.Clock),
         },
         TimerEventKind.PowerOn => new JsonObject
         {
-            ["type"] = "power_on", ["timer_id"] = t.TimerId, ["seq"] = t.Seq, ["clock"] = Iso.Format(t.Clock),
+            ["type"] = "power_on",
+            ["timer_id"] = t.TimerId,
+            ["seq"] = t.Seq,
+            ["clock"] = Iso.Format(t.Clock),
         },
         _ => new JsonObject
         {
-            ["type"] = "clock_check", ["timer_id"] = t.TimerId, ["seq"] = t.Seq,
-            ["clock"] = Iso.Format(t.Clock), ["true_time"] = Iso.Format(t.TrueTime),
+            ["type"] = "clock_check",
+            ["timer_id"] = t.TimerId,
+            ["seq"] = t.Seq,
+            ["clock"] = Iso.Format(t.Clock),
+            ["true_time"] = Iso.Format(t.TrueTime),
         },
     };
 

@@ -222,8 +222,13 @@ function renderDetail(a) {
     h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Ring"), h("th", {}, "Loft"), h("th", {}, "Status"), h("th", {}, "Why"))),
       h("tbody", {}, notFinished.map(e => {
-        const ev = e.finish || (e.pending && e.pending[0]) || null;
-        const extra = e.pending && e.pending.length > 1 ? [["other pending arrivals", e.pending.slice(1).map(p => `${p.timer_id}#${p.seq}`).join(", ")]] : [];
+        // Every unknown-time arrival of a pending bird is listed: with a provisional finish as the evidence, all of
+        // them; otherwise the first is the evidence and the rest are listed (final review #5).
+        const pending = e.status === "pending_clock" ? (e.pending || []) : [];
+        const ev = e.finish || pending[0] || null;
+        const listed = e.finish ? pending : pending.slice(1);
+        const label = e.finish ? "unknown-time arrivals (may be earlier)" : "other unknown-time arrivals";
+        const extra = listed.length > 0 ? [[label, listed.map(p => `${p.timer_id}#${p.seq}`).join(", ")]] : [];
         return expandable("dnf:" + e.ring, [
           h("td", { class: "mono" }, e.ring), h("td", { class: "mono" }, e.loft_id),
           h("td", {}, badge(e.status === "not_arrived" ? "info" : "warning", e.status)),

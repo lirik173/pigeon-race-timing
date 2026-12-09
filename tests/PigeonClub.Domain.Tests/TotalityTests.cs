@@ -81,6 +81,28 @@ public class TotalityTests
     }
 
     [Fact]
+    public void Rule_4_0_a_100000_edge_ring_chain_in_the_worst_order_does_not_overflow_the_stack()
+    {
+        // Final review #1: edges R0100000→R0099999, …, R0000001→R0000000 sent in this order built a 100 000-deep
+        // parent chain, and the recursive root lookup crashed the process.
+        const int chainLength = 100_000;
+        static string RingAt(int i) => $"R{i:D7}";
+        var chain = Enumerable.Range(1, chainLength)
+            .Reverse()
+            .Select(i => new RingReplacement(RingAt(i), RingAt(i - 1)))
+            .ToList();
+        var race = Race(entries: [new Entry(RingAt(chainLength), "L1")]);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var report = Compute(race, [Arr("L1", 1, At("07:00:00"), RingAt(0))], chain);
+        watch.Stop();
+
+        Assert.Equal([(RingAt(chainLength), 1000m)], Results(report));
+        Assert.Equal(RingAt(0), EntryOf(report, RingAt(chainLength)).Finish!.MatchedRing);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void Rule_4_0_compute_is_total_over_extreme_timestamps_distances_and_seqs()
     {
         var rng = new Random(40);

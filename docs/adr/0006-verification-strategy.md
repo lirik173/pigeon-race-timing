@@ -24,7 +24,7 @@ Three independent sources of the "correct answer", plus reviews:
    (`docs/reviews/redteam-report.md`), an architecture review (`docs/reviews/architecture-review.md`), and also
    a cross-model review in a separate session.
 
-The oracle and the scenarios are run by two scripts: `scripts/test.sh` (all test projects: Domain 70, Api 72 including
+The oracle and the scenarios are run by two scripts: `scripts/test.sh` (all test projects: Domain 79, Api 86 including
 every scenario file against an in-memory store, Simulator 44 including hand-checked oracle races; all passing at the
 final commit) and `scripts/e2e.sh` (real stack with PostgreSQL, `verify --generate` with and without chaos,
 `verify --dir tests/scenarios`, restart). The reviews are documents, not scripts.

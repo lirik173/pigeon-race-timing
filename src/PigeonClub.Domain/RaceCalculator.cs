@@ -1,4 +1,3 @@
-using static System.FormattableString;
 using static PigeonClub.Domain.TimeMath;
 
 namespace PigeonClub.Domain;
@@ -10,8 +9,6 @@ namespace PigeonClub.Domain;
 /// </summary>
 public static class RaceCalculator
 {
-    public const decimal ImplausibleSpeedMPerMin = 2500m;
-
     /// <param name="timerEvents">
     /// The full history of every timer that sent an arrival for the race and of every timer whose id equals one of
     /// the race's loft ids: the history decides clock segments (§4.1), and the mere existence of a timer named like a
@@ -34,11 +31,14 @@ public static class RaceCalculator
         var (entries, entryByRing) = DistinctEntries(race);
         var raceArrivals = ArrivalsOf(race.RaceId, corrected);
         var arrivals = ClassifyArrivals(race, raceArrivals, entries, entryByRing, new RingIdentity(replacements.Distinct()), corrected);
-        var ignored = arrivals.Ignored;
+        var outcomes = entries.Select(entry => JudgeEntry(entry, race, arrivals, corrected)).ToList();
+        var entryReports = outcomes.Select(o => o.Report).ToList();
+        var ignored = arrivals.Ignored.Concat(outcomes.SelectMany(o => o.ReEntries));
+        var ranked = outcomes.Where(o => o.Speed is not null).Select(o => (o.Report, Speed: o.Speed!.Value)).ToList();
 
-        var (entryReports, ranked, missingDistanceLofts) = BuildEntryReports(race, entries, arrivals, corrected, ignored, findings);
-
-        findings.AddRange(RaceFindings.MissingDistances(missingDistanceLofts));
+        findings.AddRange(RaceFindings.MissingDistances(entryReports));
+        findings.AddRange(RaceFindings.SpeedsOutOfRange(entryReports));
+        findings.AddRange(RaceFindings.ImplausibleSpeeds(ranked));
         findings.AddRange(RaceFindings.AmbiguousRings(arrivals.Ambiguous));
         findings.AddRange(RaceFindings.UnknownRingsAtLoft(arrivals.NotEnteredAfterRelease, entryReports));
 
@@ -55,7 +55,7 @@ public static class RaceCalculator
         return new RaceReport(
             race.RaceId,
             race.ReleaseAt,
-            Rank(ranked),
+            Rank(ranked.Select(r => (r.Report.Ring, r.Speed))),
             entryReports,
             ignored
                 .OrderBy(i => i.Arrival.TimerId, StringComparer.Ordinal)
@@ -115,6 +115,25 @@ public static class RaceCalculator
         corrected.ContainsKey(entry.LoftId);
 
     /// <summary>
+    /// §4.3 home loft (revision 3): with a known home timer every other timer is foreign; without one, only a timer
+    /// named like the loft of another entry of the race is provably foreign.
+    /// </summary>
+    private static bool IsForeignLoft(
+        string timerId,
+        Entry entry,
+        Race race,
+        Dictionary<string, IReadOnlyList<CorrectedEvent>> corrected)
+    {
+        if (string.Equals(timerId, entry.LoftId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return HomeTimerKnown(entry, corrected)
+               || race.Entries.Any(other => string.Equals(other.LoftId, timerId, StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// §4.2 attribution: the entry with exactly this ring, otherwise every entry whose ring is the same bird.
     /// More than one result means the ring is ambiguous; none means the bird was not entered.
     /// </summary>
@@ -169,8 +188,7 @@ public static class RaceCalculator
                 evidence = evidence with { MatchedRing = ring };
             }
 
-            // 4.3 home loft
-            if (HomeTimerKnown(entry, corrected) && !string.Equals(arrival.Event.TimerId, entry.LoftId, StringComparison.Ordinal))
+            if (IsForeignLoft(arrival.Event.TimerId, entry, race, corrected))
             {
                 result.Ignored.Add(new IgnoredArrival(IgnoreReason.ForeignLoft, entry.Ring, evidence));
                 continue;
@@ -198,91 +216,88 @@ public static class RaceCalculator
     }
 
     /// <summary>
-    /// §4.4 finish and §4.5 speed per entry. Adds re-entries to <paramref name="ignored"/> and speed findings to
-    /// <paramref name="findings"/>.
+    /// §4.4 finish and §4.5 speed for one entry. The report's status says whether it is ranked; re-entries are
+    /// returned for the ignored list.
     /// </summary>
-    private static (List<EntryReport> Reports, List<(string Ring, decimal Speed)> Ranked, SortedSet<string> MissingDistanceLofts) BuildEntryReports(
+    private static EntryOutcome JudgeEntry(
+        Entry entry,
         Race race,
-        IReadOnlyList<Entry> entries,
         ArrivalClassification arrivals,
-        Dictionary<string, IReadOnlyList<CorrectedEvent>> corrected,
-        List<IgnoredArrival> ignored,
-        List<Finding> findings)
+        Dictionary<string, IReadOnlyList<CorrectedEvent>> corrected)
     {
-        var entryReports = new List<EntryReport>();
-        var ranked = new List<(string Ring, decimal Speed)>();
-        var missingDistanceLofts = new SortedSet<string>(StringComparer.Ordinal);
+        var candidates = arrivals.Candidates[entry.Ring];
+        var pending = arrivals.Pending[entry.Ring];
+        var finish = Finish(candidates);
+        var reEntries = ReEntries(entry, candidates, finish);
+        var report = new EntryReport(
+            entry.Ring,
+            entry.LoftId,
+            HomeTimerKnown(entry, corrected),
+            EntryStatus.NoDistance,
+            race.DistancesM.TryGetValue(entry.LoftId, out var d) ? d : null,
+            finish,
+            pending);
 
-        foreach (var entry in entries)
+        if (report.DistanceM is not { } distance || distance <= 0)
         {
-            var candidates = arrivals.Candidates[entry.Ring];
-            var finish = candidates
-                .OrderBy(c => c.TrueTime)
-                .ThenBy(c => c.TimerId, StringComparer.Ordinal)
-                .ThenBy(c => c.Seq)
-                .FirstOrDefault();
-
-            // Compared with the finish instance before the speed is added to it (`with` below makes a new one).
-            foreach (var other in candidates.Where(c => !ReferenceEquals(c, finish)))
-            {
-                ignored.Add(new IgnoredArrival(IgnoreReason.ReEntry, entry.Ring, other));
-            }
-
-            decimal? distance = race.DistancesM.TryGetValue(entry.LoftId, out var d) ? d : null;
-            var pendingList = arrivals.Pending[entry.Ring];
-            var home = HomeTimerKnown(entry, corrected);
-
-            if (distance is not { } dist || dist <= 0)
-            {
-                missingDistanceLofts.Add(entry.LoftId);
-                entryReports.Add(new EntryReport(entry.Ring, entry.LoftId, home, EntryStatus.NoDistance, distance, finish, pendingList));
-                continue;
-            }
-
-            if (finish is null)
-            {
-                var status = pendingList.Count > 0 ? EntryStatus.PendingClock : EntryStatus.NotArrived;
-                entryReports.Add(new EntryReport(entry.Ring, entry.LoftId, home, status, dist, null, pendingList));
-                continue;
-            }
-
-            if (!pendingList.All(unknown => IsProvablyIrrelevant(unknown, finish, corrected[finish.TimerId], race.ReleaseAt)))
-            {
-                entryReports.Add(new EntryReport(entry.Ring, entry.LoftId, home, EntryStatus.PendingClock, dist, finish, pendingList));
-                continue;
-            }
-
-            if (!SpeedRule.TryMetresPerMinute(dist, finish.FlightSeconds!.Value, out var speed))
-            {
-                entryReports.Add(new EntryReport(entry.Ring, entry.LoftId, home, EntryStatus.NoDistance, distance, finish, pendingList));
-                findings.Add(new Finding(
-                    FindingCode.ValueOutOfRange,
-                    Severity.Warning,
-                    finish.TimerId,
-                    [finish.Seq],
-                    Invariant($"Speed of bird {entry.Ring} over {dist} m in {finish.FlightSeconds} s exceeds the decimal range; ")
-                    + $"loft {entry.LoftId} is treated as having no distance."));
-                continue;
-            }
-
-            var rounded = SpeedRule.Round(speed);
-            finish = finish with { SpeedMPerMin = rounded };
-            ranked.Add((entry.Ring, speed));
-            entryReports.Add(new EntryReport(entry.Ring, entry.LoftId, home, EntryStatus.Finished, dist, finish, pendingList));
-
-            if (speed > ImplausibleSpeedMPerMin)
-            {
-                findings.Add(new Finding(
-                    FindingCode.ImplausibleSpeed,
-                    Severity.Warning,
-                    finish.TimerId,
-                    [finish.Seq],
-                    Invariant($"Bird {entry.Ring} flew {rounded} m/min, above the plausible maximum of {ImplausibleSpeedMPerMin} m/min.")));
-            }
+            return new EntryOutcome(report, null, reEntries);
         }
 
-        return (entryReports, ranked, missingDistanceLofts);
+        if (finish is null)
+        {
+            return new EntryOutcome(report with { Status = StatusWithoutFinish(pending, corrected, race.ReleaseAt) }, null, reEntries);
+        }
+
+        if (!IsFinal(finish, pending, corrected, race.ReleaseAt))
+        {
+            return new EntryOutcome(report with { Status = EntryStatus.PendingClock }, null, reEntries);
+        }
+
+        // §4.0: a speed outside the decimal range leaves the loft without a usable distance (status stays no_distance).
+        if (!SpeedRule.TryMetresPerMinute(distance, finish.FlightSeconds!.Value, out var speed))
+        {
+            return new EntryOutcome(report, null, reEntries);
+        }
+
+        var finished = report with
+        {
+            Status = EntryStatus.Finished,
+            Finish = finish with { SpeedMPerMin = SpeedRule.Round(speed) },
+        };
+        return new EntryOutcome(finished, speed, reEntries);
     }
+
+    /// <summary>§4.4: the earliest candidate by true time (all candidates have a known time after release).</summary>
+    private static ArrivalEvidence? Finish(IEnumerable<ArrivalEvidence> candidates) =>
+        candidates
+            .OrderBy(c => c.TrueTime)
+            .ThenBy(c => c.TimerId, StringComparer.Ordinal)
+            .ThenBy(c => c.Seq)
+            .FirstOrDefault();
+
+    /// <summary>§4.4: every candidate other than the finish is a re-entry.</summary>
+    private static List<IgnoredArrival> ReEntries(Entry entry, IEnumerable<ArrivalEvidence> candidates, ArrivalEvidence? finish) =>
+        candidates
+            .Where(c => !ReferenceEquals(c, finish))
+            .Select(c => new IgnoredArrival(IgnoreReason.ReEntry, entry.Ring, c))
+            .ToList();
+
+    /// <summary>§4.4 pending guard: the finish is final only when every unknown-time candidate is provably irrelevant.</summary>
+    private static bool IsFinal(
+        ArrivalEvidence finish,
+        IEnumerable<ArrivalEvidence> pending,
+        Dictionary<string, IReadOnlyList<CorrectedEvent>> corrected,
+        DateTimeOffset releaseAt) =>
+        pending.All(unknown => IsProvablyIrrelevant(unknown, finish, corrected[unknown.TimerId], releaseAt));
+
+    /// <summary>§4.4 (revision 3): with no finish, the bird has not arrived unless an unknown-time candidate may still be one.</summary>
+    private static EntryStatus StatusWithoutFinish(
+        IEnumerable<ArrivalEvidence> pending,
+        Dictionary<string, IReadOnlyList<CorrectedEvent>> corrected,
+        DateTimeOffset releaseAt) =>
+        pending.All(unknown => IsProvablyPreRelease(unknown, corrected[unknown.TimerId], releaseAt))
+            ? EntryStatus.NotArrived
+            : EntryStatus.PendingClock;
 
     /// <summary>§4.5: sorted by unrounded speed descending, ties by ring (ordinal) ascending.</summary>
     private static List<RaceResult> Rank(IEnumerable<(string Ring, decimal Speed)> ranked) =>
@@ -310,24 +325,41 @@ public static class RaceCalculator
     }
 
     /// <summary>
-    /// SPEC §4.4 pending guard: an arrival with unknown true time may be the real first entry. It is provably not,
-    /// only if it is on the finish's timer and either a later re-entry (higher seq), or followed (by seq) by a
-    /// known-time event of that timer at or before release — then it happened before release too.
+    /// SPEC §4.4 pending guard (revision 3): an arrival with unknown true time may be the real first entry. It is
+    /// provably not when it is provably pre-release or provably a re-entry. Both clauses read only the history of the
+    /// unknown arrival's own timer, whichever timer the finish is on, because only within one timer does seq order
+    /// imply real-time order.
     /// </summary>
     private static bool IsProvablyIrrelevant(
         ArrivalEvidence unknown,
         ArrivalEvidence finish,
-        IReadOnlyList<CorrectedEvent> finishTimerHistory,
-        DateTimeOffset releaseAt)
-    {
-        if (!string.Equals(unknown.TimerId, finish.TimerId, StringComparison.Ordinal))
-        {
-            return false;
-        }
+        IReadOnlyList<CorrectedEvent> unknownTimerHistory,
+        DateTimeOffset releaseAt) =>
+        IsProvablyPreRelease(unknown, unknownTimerHistory, releaseAt)
+        || IsProvablyReEntry(unknown, finish, unknownTimerHistory);
 
-        return unknown.Seq > finish.Seq
-               || finishTimerHistory.Any(e => e.Event.Seq > unknown.Seq && e.TrueTime is { } t && t <= releaseAt);
-    }
+    /// <summary>§4.4 clause (a): an event of the same timer with higher seq has a known true time at or before release.</summary>
+    private static bool IsProvablyPreRelease(
+        ArrivalEvidence unknown,
+        IReadOnlyList<CorrectedEvent> unknownTimerHistory,
+        DateTimeOffset releaseAt) =>
+        unknownTimerHistory.Any(e => e.Event.Seq > unknown.Seq && e.TrueTime is { } t && t <= releaseAt);
+
+    /// <summary>
+    /// §4.4 clause (b): an event of the same timer with lower seq has a known true time at or after the finish
+    /// (the finish itself qualifies when it is on that timer, since it is part of the timer's history).
+    /// </summary>
+    private static bool IsProvablyReEntry(
+        ArrivalEvidence unknown,
+        ArrivalEvidence finish,
+        IReadOnlyList<CorrectedEvent> unknownTimerHistory) =>
+        unknownTimerHistory.Any(e => e.Event.Seq < unknown.Seq && e.TrueTime is { } t && t >= finish.TrueTime);
+
+    /// <summary>
+    /// One entry judged by §4.4/§4.5: its report, the unrounded speed when it is ranked (§4.5 sorts by it), and the
+    /// candidates that became re-entries.
+    /// </summary>
+    private sealed record EntryOutcome(EntryReport Report, decimal? Speed, IReadOnlyList<IgnoredArrival> ReEntries);
 
     /// <summary>Per entry ring: finish candidates (known time, after release) and unknown-time candidates.</summary>
     private sealed record ArrivalClassification(

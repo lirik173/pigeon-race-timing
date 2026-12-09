@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace PigeonClub.Api.Tests;
 
-/// <summary>docs/TASK.md protocol + SPEC §3 ingestion rules + SPEC §4.6.</summary>
+/// <summary>SPEC §3 ingestion rules + SPEC §4.6.</summary>
 public class ProtocolTests : IDisposable
 {
     private readonly ApiFactory _factory = new();
@@ -114,7 +114,10 @@ public class ProtocolTests : IDisposable
             distances_m = new Dictionary<string, object> { ["7"] = "60000.0" },
         }));
         Assert.Equal("accepted", await Status(new { type = "arrival", timer_id = 7, seq = "1", race_id = "LIB", ring = "A", clock = "2026-06-01T07:00:00.123456Z" }));
-        Assert.Equal("accepted", await Status(new { type = "power_on", timer_id = "7", seq = 2.0, clock = "2000-01-01T00:00:00Z" }));
+
+        // Raw JSON on purpose: a C# 2.0 would be serialised as 2 and never reach the decimal-seq path.
+        var decimalSeq = await _client.PostRaw("{\"type\":\"power_on\",\"timer_id\":\"7\",\"seq\":2.0,\"clock\":\"2000-01-01T00:00:00Z\"}");
+        Assert.Equal("accepted", (await decimalSeq.Json()).GetProperty("status").GetString());
         Assert.Equal("accepted", await Status(new { type = "clock_check", timer_id = "7", seq = 3, clock = "2000-01-01T01:00:00Z", true_time = "2026-06-01T08:00:00Z" }));
 
         var results = await (await _client.GetAsync("/races/LIB/results")).Json();
